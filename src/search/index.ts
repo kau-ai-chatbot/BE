@@ -17,6 +17,8 @@ export class SearchIndex {
   readonly titles: KeywordIndex;
   readonly texts: KeywordIndex;
   readonly noticeById: Map<number, IndexedNotice>;
+  /** 공지마다 첫 조각의 위치 */
+  readonly firstChunk = new Map<number, number>();
 
   constructor(
     readonly notices: IndexedNotice[],
@@ -27,6 +29,7 @@ export class SearchIndex {
     this.titles = new KeywordIndex(notices.map((n) => n.title));
     this.texts = new KeywordIndex(chunks.map((c) => c.text));
     this.noticeById = new Map(notices.map((n) => [n.id, n]));
+    chunks.forEach((c, i) => this.firstChunk.has(c.noticeId) || this.firstChunk.set(c.noticeId, i));
   }
 
   semantic(query: Float32Array, limit: number): Hit[] {
@@ -45,7 +48,7 @@ const noticesStmt = db.prepare<[], IndexedNotice>(
   'SELECT id, title, posted_at AS postedAt FROM notices ORDER BY id',
 );
 const chunksStmt = db.prepare<[], { notice_id: number; text: string; embedding: Buffer | null }>(
-  'SELECT notice_id, text, embedding FROM chunks ORDER BY id',
+  'SELECT notice_id, text, embedding FROM chunks ORDER BY notice_id, ord',
 );
 
 let current: SearchIndex | undefined;

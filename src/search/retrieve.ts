@@ -6,6 +6,8 @@ const CANDIDATES = 100;
 const RRF_K = 60;
 /** 키워드 순위는 제목과 본문 두 번 더해지므로, 의미 순위도 같은 비중이 되게 한다. */
 const SEMANTIC_WEIGHT = 2;
+/** 학교 이름이나 달만 다른 공지가 결과를 독차지하지 않도록 비슷한 제목은 이만큼만 넣는다. */
+const MAX_PER_FAMILY = 2;
 const QUERY_TIMEOUT_MS = 2_000;
 /** 1년 이상 지난 글의 감점 비율. 같은 이름으로 반복되는 공지에서 최신 글을 앞세운다. */
 const AGE_PENALTY = 0.15;
@@ -13,8 +15,8 @@ const AGE_PENALTY = 0.15;
 export interface RetrievedNotice {
   noticeId: number;
   score: number;
-  /** 관련도가 높은 순서의 조각 */
-  chunks: string[];
+  /** 첫 조각, 그다음 관련도가 높은 순서의 조각. order는 원문에서의 순서다. */
+  chunks: { text: string; order: number }[];
 }
 
 /** 제목, 본문 키워드, 의미 검색의 순위를 공지 단위로 합친다(RRF). 벡터가 없으면 키워드 순위만 쓴다. */
@@ -41,14 +43,19 @@ export function rank(
     [...order].forEach((id, i) => add(noticeScores, id, i, weight));
   }
 
-  const chunksOf = new Map<number, string[]>();
+  // 대상, 기간, 신청 방법은 공지 첫머리에 있는 경우가 많아 첫 조각은 항상 넣는다.
+  const chunksOf = new Map<number, RetrievedNotice['chunks']>();
+  for (const noticeId of noticeScores.keys()) {
+    const order = index.firstChunk.get(noticeId);
+    chunksOf.set(noticeId, order === undefined ? [] : [{ text: index.chunks[order]!.text, order }]);
+  }
   for (const [doc] of [...chunkScores].sort((a, b) => b[1] - a[1])) {
     const { noticeId, text } = index.chunks[doc]!;
-    const list = chunksOf.get(noticeId);
-    if (!list) chunksOf.set(noticeId, [text]);
-    else if (list.length < chunksPerNotice) list.push(text);
+    const list = chunksOf.get(noticeId)!;
+    if (list.length < chunksPerNotice && list[0]?.order !== doc) list.push({ text, order: doc });
   }
 
+  const familyCounts = new Map<string, number>();
   return [...noticeScores]
     .map(([noticeId, score]) => {
       const age = (now.getTime() - Date.parse(index.noticeById.get(noticeId)!.postedAt)) / 86_400_000;
@@ -56,11 +63,23 @@ export function rank(
         noticeId,
         score: score * (1 - AGE_PENALTY * Math.min(Math.max(age, 0) / 365, 1)),
         // 제목으로만 찾은 공지는 첫 조각을 쓴다.
-        chunks: chunksOf.get(noticeId) ?? index.chunks.filter((c) => c.noticeId === noticeId).slice(0, 1).map((c) => c.text),
+        chunks: chunksOf.get(noticeId)!,
       };
     })
     .sort((a, b) => b.score - a.score)
+    .filter(({ noticeId }) => {
+      const family = titleFamily(index.noticeById.get(noticeId)!.title);
+      const count = (familyCounts.get(family) ?? 0) + 1;
+      familyCounts.set(family, count);
+      return count <= MAX_PER_FAMILY;
+    })
     .slice(0, limit);
+}
+
+/** 괄호 안의 말과 숫자를 뺀 제목. 제목이 괄호뿐이면 원래 제목을 쓴다. */
+export function titleFamily(title: string): string {
+  const family = title.replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/[\d\s]+/g, '');
+  return family || title;
 }
 
 export async function retrieve(question: string, limit = 5): Promise<RetrievedNotice[]> {

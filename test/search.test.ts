@@ -4,7 +4,7 @@ import { splitText } from '../src/ingest/chunk.js';
 import { DIMENSIONS } from '../src/ingest/embed.js';
 import { SearchIndex } from '../src/search/index.js';
 import { stripFiller, tokenize } from '../src/search/keyword.js';
-import { rank } from '../src/search/retrieve.js';
+import { rank, titleFamily } from '../src/search/retrieve.js';
 
 test('조각은 800자를 넘지 않고 내용을 잃지 않는다', () => {
   const lines = Array.from({ length: 60 }, (_, i) => `${i}번 항목 ${'가나다 '.repeat(i % 9)}`.trim());
@@ -74,4 +74,21 @@ test('같은 이름의 공지는 최신 글이 앞선다', () => {
 test('물음말만 빼고 찾을 말은 남긴다', () => {
   assert.equal(stripFiller('전과 신청 언제까지야?').replace(/[\s?]+/g, ' ').trim(), '전과 신청');
   assert.equal(stripFiller('뭐 있어?'), '뭐 있어?');
+});
+
+test('학교 이름만 다른 공지는 두 개까지만 넣는다', () => {
+  const list = ['가대', '나대', '다대', '라대'].map((s, i) => ({ id: i + 1, title: `2026 동계 계절학기 학점교류(${s})`, postedAt: '2026-11-01' }));
+  list.push({ id: 5, title: '[2026 동계] 겨울 계절학기 실시 안내', postedAt: '2026-10-29' });
+  const docs = list.map((n) => ({ noticeId: n.id, text: n.title }));
+  const found = rank(new SearchIndex(list, docs, new Float32Array(docs.length * DIMENSIONS)), '계절학기', null, options);
+  assert.equal(found.length, 3);
+  assert.ok(found.some((f) => f.noticeId === 5));
+  assert.equal(titleFamily('2026학년도 1학기 안내(가대)'), titleFamily('2027학년도 2학기 안내(나대)'));
+});
+
+test('관련 조각이 뒤에 있어도 첫 조각을 함께 넣는다', () => {
+  const list = [{ id: 1, title: '안내', postedAt: '2026-12-01' }];
+  const docs = ['신청 기간 12월', '유의사항', '환불 규정'].map((text) => ({ noticeId: 1, text }));
+  const [found] = rank(new SearchIndex(list, docs, new Float32Array(docs.length * DIMENSIONS)), '환불', null, options);
+  assert.deepEqual(found?.chunks.map((c) => c.order), [0, 2]);
 });
