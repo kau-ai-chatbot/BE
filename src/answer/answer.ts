@@ -21,10 +21,17 @@ interface Row {
   title: string;
   postedAt: string;
   url: string;
+  applyStart: string | null;
+  applyEnd: string | null;
+  method: string | null;
+  target: string | null;
+  summary: string | null;
 }
 
 const noticeStmt = db.prepare<[number], Row>(
-  'SELECT id, board, title, posted_at AS postedAt, url FROM notices WHERE id = ?',
+  `SELECT n.id, n.board, n.title, n.posted_at AS postedAt, n.url,
+     f.apply_start AS applyStart, f.apply_end AS applyEnd, f.method, f.target, f.summary
+   FROM notices n LEFT JOIN facts f ON f.notice_id = n.id WHERE n.id = ?`,
 );
 
 export async function answerQuestion(question: string): Promise<Answer> {
