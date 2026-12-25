@@ -1,0 +1,72 @@
+import { embed } from '../ingest/embed.js';
+import { getIndex, type SearchIndex } from './index.js';
+import { stripFiller } from './keyword.js';
+
+const CANDIDATES = 100;
+const RRF_K = 60;
+const QUERY_TIMEOUT_MS = 2_000;
+/** 1년 이상 지난 글의 감점 비율. 같은 이름으로 반복되는 공지에서 최신 글을 앞세운다. */
+const AGE_PENALTY = 0.15;
+
+export interface RetrievedNotice {
+  noticeId: number;
+  score: number;
+  /** 관련도가 높은 순서의 조각 */
+  chunks: string[];
+}
+
+/** 제목, 본문 키워드, 의미 검색의 순위를 공지 단위로 합친다(RRF). 벡터가 없으면 키워드 순위만 쓴다. */
+export function rank(
+  index: SearchIndex,
+  question: string,
+  vector: Float32Array | null,
+  { limit = 5, chunksPerNotice = 3, now = new Date() } = {},
+): RetrievedNotice[] {
+  const query = stripFiller(question);
+  const chunkLists = [index.texts.search(query, CANDIDATES)];
+  if (vector) chunkLists.push(index.semantic(vector, CANDIDATES));
+
+  const noticeScores = new Map<number, number>();
+  const chunkScores = new Map<number, number>();
+  const add = (map: Map<number, number>, key: number, position: number) =>
+    map.set(key, (map.get(key) ?? 0) + 1 / (RRF_K + position + 1));
+
+  index.titles.search(query, CANDIDATES).forEach(({ doc }, i) => add(noticeScores, index.notices[doc]!.id, i));
+  for (const hits of chunkLists) {
+    hits.forEach(({ doc }, i) => add(chunkScores, doc, i));
+    // 조각이 많은 공지가 유리하지 않도록 공지마다 가장 높은 조각의 순위만 센다.
+    const order = new Set(hits.map(({ doc }) => index.chunks[doc]!.noticeId));
+    [...order].forEach((id, i) => add(noticeScores, id, i));
+  }
+
+  const chunksOf = new Map<number, string[]>();
+  for (const [doc] of [...chunkScores].sort((a, b) => b[1] - a[1])) {
+    const { noticeId, text } = index.chunks[doc]!;
+    const list = chunksOf.get(noticeId);
+    if (!list) chunksOf.set(noticeId, [text]);
+    else if (list.length < chunksPerNotice) list.push(text);
+  }
+
+  return [...noticeScores]
+    .map(([noticeId, score]) => {
+      const age = (now.getTime() - Date.parse(index.noticeById.get(noticeId)!.postedAt)) / 86_400_000;
+      return {
+        noticeId,
+        score: score * (1 - AGE_PENALTY * Math.min(Math.max(age, 0) / 365, 1)),
+        // 제목으로만 찾은 공지는 첫 조각을 쓴다.
+        chunks: chunksOf.get(noticeId) ?? index.chunks.filter((c) => c.noticeId === noticeId).slice(0, 1).map((c) => c.text),
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+}
+
+export async function retrieve(question: string, limit = 5): Promise<RetrievedNotice[]> {
+  let vector: Float32Array | null = null;
+  try {
+    vector = (await embed([question], 'RETRIEVAL_QUERY', QUERY_TIMEOUT_MS))[0]!;
+  } catch (err) {
+    console.error('[검색] 임베딩 실패, 키워드로만 검색:', err instanceof Error ? err.message.slice(0, 200) : err);
+  }
+  return rank(getIndex(), question, vector, { limit });
+}

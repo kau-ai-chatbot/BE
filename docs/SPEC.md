@@ -49,7 +49,7 @@ Content-Type: application/json
 | DB | SQLite (`better-sqlite3`), 파일은 `data/kau.db` |
 | 임베딩 | Gemini `gemini-embedding-001` (`@google/genai`) |
 | 답변 LLM | Groq `openai/gpt-oss-120b` (`groq-sdk`), 실패·타임아웃 시 Gemini Flash-Lite 계열로 한 번 재시도 |
-| 검색 | 서버 시작 시 임베딩을 메모리(Float32Array)에 올려 코사인 유사도 계산. 키워드 검색(BM25)은 오답 분석 후 필요하면 추가 |
+| 검색 | 서버 시작 시 임베딩을 메모리(Float32Array)에 올려 코사인 유사도 계산. 글자 2개 단위 키워드 검색(BM25)과 순위를 합침(RRF). 임베딩 한도에 걸리거나 Gemini가 멈춰도 키워드 검색으로 답함 |
 | 스케줄 | `node-cron`, 매일 06:00 KST 증분 수집 |
 | 배포 | Docker (Node + Python + pyhwp 설치), 항상 켜진 VM, Caddy로 HTTPS |
 
@@ -123,7 +123,8 @@ CREATE TABLE chunks (
   id INTEGER PRIMARY KEY,
   notice_id INTEGER NOT NULL REFERENCES notices(id),
   text TEXT NOT NULL,              -- 앞에 "[게시판] 제목 (등록일)"을 붙여 저장
-  embedding BLOB NOT NULL
+  ord INTEGER NOT NULL,            -- 공지 안에서의 순서. 본문이 먼저, 첨부가 뒤
+  embedding BLOB                   -- Float32 벡터. 아직 임베딩하지 않았으면 NULL
 );
 ```
 

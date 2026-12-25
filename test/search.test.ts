@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { splitText } from '../src/ingest/chunk.js';
+import { DIMENSIONS } from '../src/ingest/embed.js';
+import { SearchIndex } from '../src/search/index.js';
+import { stripFiller, tokenize } from '../src/search/keyword.js';
+import { rank } from '../src/search/retrieve.js';
+
+test('조각은 800자를 넘지 않고 내용을 잃지 않는다', () => {
+  const lines = Array.from({ length: 60 }, (_, i) => `${i}번 항목 ${'가나다 '.repeat(i % 9)}`.trim());
+  const text = [...lines, '긴줄 '.repeat(600).trim()].join('\n');
+  const chunks = splitText(text);
+  assert.ok(chunks.every((c) => c.length <= 800));
+  const compact = (s: string) => s.replace(/\s/g, '');
+  assert.equal(compact(chunks.join('')), compact(text));
+});
+
+test('빈 표 칸을 줄인다', () => {
+  assert.deepEqual(splitText('성명 | | | 학번 |\n| | | |\n끝'), ['성명 | 학번 |\n끝']);
+});
+
+test('띄어쓰기가 달라도 같은 토큰이 겹친다', () => {
+  assert.deepEqual(tokenize('전과신청 AI 2027'), ['전과', '과신', '신청', 'ai', '2027']);
+});
+
+const vector = (i: number) => {
+  const v = new Float32Array(DIMENSIONS);
+  v[i] = 1;
+  return v;
+};
+const notices = [
+  { id: 1, title: '전과 신청 안내', postedAt: '2026-12-02' },
+  { id: 2, title: '장학금 안내', postedAt: '2026-12-02' },
+  { id: 3, title: '스피치 클리닉 모집', postedAt: '2026-05-01' },
+  { id: 4, title: '스피치 클리닉 모집', postedAt: '2026-11-01' },
+];
+const chunks = [
+  { noticeId: 1, text: '전과 신청 기간' },
+  { noticeId: 1, text: '전과 신청 서류' },
+  { noticeId: 2, text: '성적 우수자 대상' },
+  { noticeId: 3, text: '스피치 클리닉 참여자' },
+  { noticeId: 4, text: '스피치 클리닉 참여자' },
+];
+const vectors = new Float32Array(chunks.length * DIMENSIONS);
+[0, 0, 1].forEach((axis, doc) => vectors.set(vector(axis), doc * DIMENSIONS));
+const index = new SearchIndex(notices, chunks, vectors);
+const options = { now: new Date('2026-12-25') };
+const ids = (q: string, v: Float32Array | null = null) => rank(index, q, v, options).map((r) => r.noticeId);
+
+test('임베딩 없이 키워드만으로도 찾는다', () => {
+  assert.equal(ids('전과 신청 언제까지야?')[0], 1);
+});
+
+test('의미 검색은 임베딩이 없는 조각을 결과에 넣지 않는다', () => {
+  assert.deepEqual(index.semantic(vector(1), 5).map((h) => h.doc), [2]);
+});
+
+test('단어가 겹치지 않아도 의미 검색으로 찾는다', () => {
+  assert.equal(ids('등록금 지원', vector(1))[0], 2);
+});
+
+test('같은 공지의 조각을 하나로 묶는다', () => {
+  assert.equal(rank(index, '전과 신청', vector(0), options)[0]?.chunks.length, 2);
+});
+
+test('같은 이름의 공지는 최신 글이 앞선다', () => {
+  assert.deepEqual(ids('스피치 클리닉').slice(0, 2), [4, 3]);
+});
+
+test('물음말만 빼고 찾을 말은 남긴다', () => {
+  assert.equal(stripFiller('전과 신청 언제까지야?').replace(/[\s?]+/g, ' ').trim(), '전과 신청');
+  assert.equal(stripFiller('뭐 있어?'), '뭐 있어?');
+});

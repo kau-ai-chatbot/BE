@@ -36,5 +36,6 @@ CREATE TABLE IF NOT EXISTS chunks (
   id INTEGER PRIMARY KEY,
   notice_id INTEGER NOT NULL REFERENCES notices(id),
   text TEXT NOT NULL,              -- 앞에 "[게시판] 제목 (등록일)"을 붙여 저장
-  embedding BLOB NOT NULL
+  ord INTEGER NOT NULL,            -- 공지 안에서의 순서. 본문이 먼저, 첨부가 뒤
+  embedding BLOB                   -- Float32 벡터. 아직 임베딩하지 않았으면 NULL
 );

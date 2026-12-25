@@ -12,8 +12,9 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json && node -e \"require('fs').copyFileSync('src/db/schema.sql','dist/db/schema.sql')\"",
     "start": "node dist/server.js",
+    "search": "tsx scripts/search.ts",
     "crawl": "tsx src/ingest/run.ts",
-    "test": "tsx --test test/*.test.ts"
+    "test": "node --import tsx --import ./test/setup.ts --test test/*.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

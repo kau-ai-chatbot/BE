@@ -6,6 +6,8 @@ import { collectItems, parseList } from '../crawler/list.js';
 import { parsePost } from '../crawler/post.js';
 import { isKnown, saveNotice } from '../db/notices.js';
 import { processAttachments } from './attachments.js';
+import { buildChunks } from './chunk.js';
+import { embedChunks } from './embed.js';
 
 const STOP_AFTER_KNOWN = 20;
 
@@ -53,6 +55,13 @@ export async function runIngest({ full = false, attachmentsOnly = false } = {}):
   } catch (err) {
     failed++;
     console.error('[첨부] 처리 실패:', err);
+  }
+  try {
+    buildChunks();
+    await embedChunks();
+  } catch (err) {
+    failed++;
+    console.error('[임베딩] 처리 실패:', err);
   }
   return failed;
 }
