@@ -8,6 +8,7 @@ import { isKnown, saveNotice } from '../db/notices.js';
 import { processAttachments } from './attachments.js';
 import { buildChunks } from './chunk.js';
 import { embedChunks } from './embed.js';
+import { processFacts } from './facts.js';
 
 const STOP_AFTER_KNOWN = 20;
 
@@ -55,6 +56,12 @@ export async function runIngest({ full = false, attachmentsOnly = false } = {}):
   } catch (err) {
     failed++;
     console.error('[첨부] 처리 실패:', err);
+  }
+  try {
+    await processFacts();
+  } catch (err) {
+    failed++;
+    console.error('[정리] 처리 실패:', err);
   }
   try {
     buildChunks();

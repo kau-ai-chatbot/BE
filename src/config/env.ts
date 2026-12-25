@@ -18,6 +18,7 @@ const schema = z.object({
   ANSWER_MODEL: z.string().default('openai/gpt-oss-120b'),
   FALLBACK_MODEL: z.string().default('gemini-3.5-flash-lite'),
   LAST_RESORT_MODEL: z.string().default('openai/gpt-oss-20b'),
+  FACTS_MODEL: z.string().default('gemini-3.5-flash-lite'),
   /** 무료 한도는 하루 1,000개다. 질문을 임베딩할 몫을 남긴다. */
   EMBED_MAX_PER_RUN: z.coerce.number().int().positive().default(800),
   OCR_MODEL: z.string().default('gemini-3.5-flash-lite'),

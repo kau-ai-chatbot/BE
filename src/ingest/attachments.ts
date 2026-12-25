@@ -47,6 +47,7 @@ const pendingStmt = db.prepare<[], Row>(`
   WHERE a.status = 'pending' ORDER BY n.posted_at DESC, a.id
 `);
 const updateStmt = db.prepare('UPDATE attachments SET status = ?, text = ? WHERE id = ?');
+const clearFactsStmt = db.prepare('DELETE FROM facts WHERE notice_id = ?');
 const clearChunksStmt = db.prepare('DELETE FROM chunks WHERE notice_id = ?');
 
 export function normalize(text: string): string {
@@ -87,8 +88,9 @@ export async function processAttachments(): Promise<void> {
       const text = normalize(await (row.kind === 'image' ? ocrImage(path) : parse!(path)));
       if (!text) throw new Error('추출된 글자가 없습니다');
       updateStmt.run('done', text, row.id);
-      // 첨부가 늦게 추출된 공지는 조각을 다시 만든다.
+      // 첨부가 늦게 추출된 공지는 조각과 정리 정보를 다시 만든다.
       clearChunksStmt.run(row.notice_id);
+      clearFactsStmt.run(row.notice_id);
       count.done++;
     } catch (err) {
       const retry = isTransient(err);
