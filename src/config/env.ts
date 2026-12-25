@@ -12,6 +12,9 @@ const schema = z.object({
     .default('http://localhost:5173')
     .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
   CRAWL_DELAY_MS: z.coerce.number().int().min(0).default(1500),
+  /** 최초 수집 때 거슬러 올라갈 기간. 고정 글에는 적용하지 않는다. */
+  CRAWL_MAX_AGE_DAYS: z.coerce.number().int().positive().default(365),
+  DB_PATH: z.string().default('data/kau.db'),
   TZ: z.string().default('Asia/Seoul'),
 });
 
