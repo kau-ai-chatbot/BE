@@ -15,6 +15,8 @@ const schema = z.object({
   /** 최초 수집 때 거슬러 올라갈 기간. 고정 글에는 적용하지 않는다. */
   CRAWL_MAX_AGE_DAYS: z.coerce.number().int().positive().default(365),
   DB_PATH: z.string().default('data/kau.db'),
+  /** 무료 한도는 하루 1,000개다. 질문을 임베딩할 몫을 남긴다. */
+  EMBED_MAX_PER_RUN: z.coerce.number().int().positive().default(800),
   OCR_MODEL: z.string().default('gemini-3.5-flash-lite'),
   /** pyhwp가 설치된 Python 실행 파일 */
   PYTHON_BIN: z.string().default('python'),

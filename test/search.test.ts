@@ -59,6 +59,10 @@ test('단어가 겹치지 않아도 의미 검색으로 찾는다', () => {
   assert.equal(ids('등록금 지원', vector(1))[0], 2);
 });
 
+test('의미가 맞는 글이 키워드만 우연히 겹친 글보다 앞선다', () => {
+  assert.equal(ids('스피치 신청', vector(1))[0], 2);
+});
+
 test('같은 공지의 조각을 하나로 묶는다', () => {
   assert.equal(rank(index, '전과 신청', vector(0), options)[0]?.chunks.length, 2);
 });

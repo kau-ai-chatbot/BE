@@ -4,6 +4,8 @@ import { stripFiller } from './keyword.js';
 
 const CANDIDATES = 100;
 const RRF_K = 60;
+/** 키워드 순위는 제목과 본문 두 번 더해지므로, 의미 순위도 같은 비중이 되게 한다. */
+const SEMANTIC_WEIGHT = 2;
 const QUERY_TIMEOUT_MS = 2_000;
 /** 1년 이상 지난 글의 감점 비율. 같은 이름으로 반복되는 공지에서 최신 글을 앞세운다. */
 const AGE_PENALTY = 0.15;
@@ -23,20 +25,20 @@ export function rank(
   { limit = 5, chunksPerNotice = 3, now = new Date() } = {},
 ): RetrievedNotice[] {
   const query = stripFiller(question);
-  const chunkLists = [index.texts.search(query, CANDIDATES)];
-  if (vector) chunkLists.push(index.semantic(vector, CANDIDATES));
+  const chunkLists = [{ hits: index.texts.search(query, CANDIDATES), weight: 1 }];
+  if (vector) chunkLists.push({ hits: index.semantic(vector, CANDIDATES), weight: SEMANTIC_WEIGHT });
 
   const noticeScores = new Map<number, number>();
   const chunkScores = new Map<number, number>();
-  const add = (map: Map<number, number>, key: number, position: number) =>
-    map.set(key, (map.get(key) ?? 0) + 1 / (RRF_K + position + 1));
+  const add = (map: Map<number, number>, key: number, position: number, weight = 1) =>
+    map.set(key, (map.get(key) ?? 0) + weight / (RRF_K + position + 1));
 
   index.titles.search(query, CANDIDATES).forEach(({ doc }, i) => add(noticeScores, index.notices[doc]!.id, i));
-  for (const hits of chunkLists) {
-    hits.forEach(({ doc }, i) => add(chunkScores, doc, i));
+  for (const { hits, weight } of chunkLists) {
+    hits.forEach(({ doc }, i) => add(chunkScores, doc, i, weight));
     // 조각이 많은 공지가 유리하지 않도록 공지마다 가장 높은 조각의 순위만 센다.
     const order = new Set(hits.map(({ doc }) => index.chunks[doc]!.noticeId));
-    [...order].forEach((id, i) => add(noticeScores, id, i));
+    [...order].forEach((id, i) => add(noticeScores, id, i, weight));
   }
 
   const chunksOf = new Map<number, string[]>();

@@ -42,12 +42,12 @@ const saveAll = db.transaction((rows: { id: number }[], vectors: Float32Array[])
   rows.forEach((row, i) => saveStmt.run(Buffer.from(vectors[i]!.buffer), row.id));
 });
 
-/** 임베딩이 없는 조각을 처리한다. 하루 한도에 걸리면 멈추고 다음 실행 때 이어서 한다. */
+/** 임베딩이 없는 조각을 처리한다. 한 번에 EMBED_MAX_PER_RUN개까지만 하고, 한도에 걸리면 멈춘 뒤 다음 실행 때 이어서 한다. */
 export async function embedChunks(): Promise<void> {
   if (!env.GEMINI_API_KEY) return console.log('[임베딩] GEMINI_API_KEY가 없어 건너뜀');
   let done = 0;
   let waits = 0;
-  for (let rows = pendingStmt.all(BATCH); rows.length > 0; ) {
+  for (let rows = pendingStmt.all(BATCH); rows.length > 0 && done < env.EMBED_MAX_PER_RUN; ) {
     try {
       saveAll(rows, await embed(rows.map((r) => r.text), 'RETRIEVAL_DOCUMENT', 60_000));
       done += rows.length;

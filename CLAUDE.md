@@ -47,6 +47,7 @@ npm run dev         # 개발 서버
 npm run typecheck   # 타입 검사
 npm test            # 단위 테스트
 npm run crawl       # 증분 수집 (전체 재확인은 -- --full)
+npm run search -- "질문"   # 검색 결과 확인
 npm run build && npm start
 ```
 
@@ -56,7 +57,7 @@ npm run build && npm start
 
 - [x] 1. 수집: 목록·글 크롤러, 증분 수집
 - [x] 2. 첨부 텍스트 추출, 이미지 공지 OCR
-- [ ] 3. 조각 + 임베딩 + 메모리 검색
+- [ ] 3. 조각 + 임베딩 + 메모리 검색: 코드 완료, 임베딩은 무료 한도(하루 1,000개)로 나눠 진행 중(`npm run crawl -- --attachments`로 이어짐)
 - [ ] 4. `/api/chat`
 - [ ] 5. Docker 배포 (12/28 목표)
 - [ ] 6. `facts` + 날짜 필터

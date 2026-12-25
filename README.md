@@ -28,6 +28,8 @@ npm run crawl -- --full   # 설정한 기간(기본 1년) 전체를 다시 확�
 npm run crawl -- --attachments   # 대기 중인 첨부와 이미지만 처리
 ```
 
+임베딩은 한 번에 800개까지 처리하고 남은 것은 다음 실행 때 이어서 합니다. Gemini 무료 한도(하루 1,000개)를 질문 검색과 나눠 쓰기 때문이며, `EMBED_MAX_PER_RUN`으로 바꿀 수 있습니다.
+
 중간에 실패한 글이 있으면 `--full`로 다시 수집합니다.
 
 API 계약과 설계는 [docs/SPEC.md](docs/SPEC.md)에 있습니다.
