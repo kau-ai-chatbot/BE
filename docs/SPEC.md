@@ -44,7 +44,8 @@ Content-Type: application/json
 | 크롤링 | 내장 `fetch` + cheerio |
 | PDF | `unpdf` |
 | HWPX | jszip으로 압축 해제 후 `Contents/section*.xml`에서 텍스트 추출 |
-| HWP (구형) | `scripts/hwp2txt.py`가 pyhwp의 `hwp5txt` 호출. Node는 `child_process`로 실행하고 결과 텍스트만 받음 |
+| 이미지 공지 | 본문이 80자 미만이면 본문 이미지를 sharp로 PNG 변환 후 Gemini `gemini-3.5-flash-lite`로 글자 읽기(OCR) |
+| HWP (구형) | `scripts/hwp2txt.py`가 pyhwp로 텍스트 추출(`hwp5txt`는 표 내용을 버려서 쓰지 않음). Node는 `child_process`로 실행하고 결과 텍스트만 받음 |
 | DB | SQLite (`better-sqlite3`), 파일은 `data/kau.db` |
 | 임베딩 | Gemini `gemini-embedding-001` (`@google/genai`) |
 | 답변 LLM | Groq `openai/gpt-oss-120b` (`groq-sdk`), 실패·타임아웃 시 Gemini Flash-Lite 계열로 한 번 재시도 |
@@ -103,7 +104,9 @@ CREATE TABLE attachments (
   notice_id INTEGER NOT NULL REFERENCES notices(id),
   filename TEXT,
   url TEXT,
-  text TEXT                        -- 추출 실패 시 NULL
+  text TEXT,                       -- 추출 실패 시 NULL
+  kind TEXT NOT NULL DEFAULT 'file',      -- 'file' 첨부파일 | 'image' 본문 이미지
+  status TEXT NOT NULL DEFAULT 'pending'  -- 'pending' | 'done' | 'failed' | 'skipped'
 );
 
 -- 수집 시 LLM으로 공지 원문에서 뽑아 둔 구조화 정보
@@ -130,7 +133,7 @@ CREATE TABLE chunks (
 
 **수집 (크론 또는 `npm run crawl`)**
 1. 목록 → 새 `seq` 찾기 → 글 페이지에서 제목, 작성자, 등록일, 본문, 첨부 링크 저장.
-2. 첨부 다운로드 → 확장자별 텍스트 추출(pdf, hwpx, hwp). 이미지·기타 형식은 건너뜀.
+2. 첨부 다운로드 → 확장자별 텍스트 추출(pdf, hwpx, hwp). 본문이 80자 미만인 글은 본문 이미지도 OCR로 읽는다. 첨부 이미지와 기타 형식은 건너뜀.
 3. 본문 + 첨부 텍스트로 LLM 1회 호출 → `facts` 저장 (JSON 출력, 없는 값은 null).
 4. 본문 + 첨부를 500~800자 조각으로 나눠 임베딩 → `chunks` 저장.
 5. 끝나면 메모리 검색 인덱스를 다시 읽는다(서버 재시작 없이).
@@ -156,7 +159,7 @@ src/
   server.ts            Fastify 앱, /api/chat, /health
   config/              env 로딩, boards.ts
   crawler/             list.ts, post.ts, attachments.ts
-  parse/               pdf.ts, hwpx.ts, hwp.ts
+  parse/               pdf.ts, hwpx.ts, hwp.ts, image.ts
   db/                  schema.sql, db.ts
   ingest/              facts.ts, chunk.ts, embed.ts, run.ts
   search/              index.ts (메모리 인덱스), retrieve.ts
