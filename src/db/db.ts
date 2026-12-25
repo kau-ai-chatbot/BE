@@ -10,6 +10,13 @@ db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
 
+// 컬럼이 추가되기 전에 만든 DB를 다시 수집하지 않고 이어서 쓴다.
+const columns = db.pragma('table_info(attachments)') as { name: string }[];
+if (!columns.some((c) => c.name === 'status')) {
+  db.exec(`ALTER TABLE attachments ADD COLUMN kind TEXT NOT NULL DEFAULT 'file';
+           ALTER TABLE attachments ADD COLUMN status TEXT NOT NULL DEFAULT 'pending';`);
+}
+
 const countStmt = db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM notices');
 
 export function countNotices(): number {

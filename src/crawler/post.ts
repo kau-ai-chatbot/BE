@@ -11,6 +11,8 @@ export interface Post {
   postedAt: string;
   bodyText: string;
   attachments: Attachment[];
+  /** 본문에 삽입된 이미지. 공지 전체를 이미지로만 올린 글이 많다. */
+  images: Attachment[];
 }
 
 export function parsePost(html: string, pageUrl: string): Post {
@@ -33,6 +35,13 @@ export function parsePost(html: string, pageUrl: string): Post {
       url: new URL($(el).attr('href')!, pageUrl).href,
     }))
     .get();
+
+  const images = body
+    .find('img[src]')
+    .map((_, el) => ({ filename: ($(el).attr('alt') ?? '').trim(), src: $(el).attr('src')! }))
+    .get()
+    .filter(({ src }) => !src.startsWith('data:'))
+    .map(({ filename, src }) => ({ filename, url: new URL(src, pageUrl).href }));
 
   // 신청 폼 주소가 링크에만 있는 글이 많아서 href를 본문에 남긴다.
   body.find('script, style').remove();
@@ -66,5 +75,6 @@ export function parsePost(html: string, pageUrl: string): Post {
       .replace(/\n{3,}/g, '\n\n')
       .trim(),
     attachments,
+    images,
   };
 }

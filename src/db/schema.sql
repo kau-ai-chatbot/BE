@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS attachments (
   notice_id INTEGER NOT NULL REFERENCES notices(id),
   filename TEXT,
   url TEXT,
-  text TEXT                        -- 추출 실패 시 NULL
+  text TEXT,                       -- 추출 실패 시 NULL
+  kind TEXT NOT NULL DEFAULT 'file',      -- 'file' 첨부파일 | 'image' 본문 이미지
+  status TEXT NOT NULL DEFAULT 'pending'  -- 'pending' | 'done' | 'failed' | 'skipped'
 );
 
 -- 수집 시 LLM으로 공지 원문에서 뽑아 둔 구조화 정보

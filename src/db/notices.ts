@@ -17,7 +17,9 @@ const upsertStmt = db.prepare<Record<string, string | null>, { id: number }>(`
 const clearStmts = ['attachments', 'facts', 'chunks'].map((table) =>
   db.prepare(`DELETE FROM ${table} WHERE notice_id = ?`),
 );
-const attachStmt = db.prepare('INSERT INTO attachments (notice_id, filename, url) VALUES (?, ?, ?)');
+const attachStmt = db.prepare(
+  'INSERT INTO attachments (notice_id, filename, url, kind) VALUES (?, ?, ?, ?)',
+);
 
 export type SaveResult = 'new' | 'changed' | 'unchanged';
 
@@ -28,16 +30,19 @@ export function isKnown(board: string, seq: string): boolean {
 /** 내용이 바뀐 글은 첨부·facts·chunks를 지운다. 이후 단계는 이 값이 없는 글을 다시 처리한다. */
 export const saveNotice = db.transaction(
   (board: string, seq: string, url: string, post: Post): SaveResult => {
-    const hash = createHash('sha256').update(JSON.stringify(post)).digest('hex');
+    const { attachments, images, ...fields } = post;
+    // 이미지가 없는 글은 이미지 수집을 추가하기 전과 같은 해시를 유지한다.
+    const content = { ...fields, attachments, ...(images.length > 0 && { images }) };
+    const hash = createHash('sha256').update(JSON.stringify(content)).digest('hex');
     const existing = findStmt.get(board, seq);
     if (existing?.content_hash === hash) return 'unchanged';
 
-    const { attachments, ...fields } = post;
     const { id } = upsertStmt.get({
       ...fields, board, seq, url, hash, crawledAt: new Date().toISOString(),
     })!;
     for (const stmt of clearStmts) stmt.run(id);
-    for (const a of attachments) attachStmt.run(id, a.filename, a.url);
+    for (const a of attachments) attachStmt.run(id, a.filename, a.url, 'file');
+    for (const i of images) attachStmt.run(id, i.filename, i.url, 'image');
     return existing ? 'changed' : 'new';
   },
 );
