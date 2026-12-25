@@ -2,8 +2,7 @@ import { extname } from 'node:path';
 import { env } from '../config/env.js';
 import { download } from '../crawler/attachments.js';
 import { db } from '../db/db.js';
-import { parseHwp } from '../parse/hwp.js';
-import { parseHwpx } from '../parse/hwpx.js';
+import { parseHangul } from '../parse/hangul.js';
 import { readImage, toPng } from '../parse/image.js';
 import { parsePdf } from '../parse/pdf.js';
 
@@ -12,8 +11,8 @@ const SHORT_BODY = 80;
 
 const parsers: Record<string, (path: string) => Promise<string>> = {
   '.pdf': parsePdf,
-  '.hwpx': parseHwpx,
-  '.hwp': parseHwp,
+  '.hwpx': parseHangul,
+  '.hwp': parseHangul,
 };
 
 interface Row {

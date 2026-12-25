@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import JSZip from 'jszip';
 import sharp from 'sharp';
 import { parsePost } from '../src/crawler/post.js';
+import { parseHangul } from '../src/parse/hangul.js';
 import { parseHwpx } from '../src/parse/hwpx.js';
 import { cleanOcr, toPng } from '../src/parse/image.js';
 
@@ -42,4 +43,12 @@ test('GIF를 PNG로 바꾼다', async () => {
 
 test('OCR 결과에서 표 구분선과 <br>만 없앤다', () => {
   assert.equal(cleanOcr('구분 | 기간\n---|---\n신청<br>기간 | 01.07 ~ 11\n- 다 음 -\n'), '구분 | 기간\n신청 기간 | 01.07 ~ 11\n- 다 음 -\n');
+});
+
+test('확장자가 .hwp여도 내용이 hwpx면 hwpx로 읽는다', async () => {
+  const zip = new JSZip();
+  zip.file('Contents/section0.xml', '<s xmlns:hp="p"><hp:p><hp:t>본문</hp:t></hp:p></s>');
+  const path = join(dir, 'wrong.hwp');
+  await writeFile(path, await zip.generateAsync({ type: 'nodebuffer' }));
+  assert.equal((await parseHangul(path)).trim(), '본문');
 });
