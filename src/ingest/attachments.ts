@@ -3,17 +3,23 @@ import { env } from '../config/env.js';
 import { download } from '../crawler/attachments.js';
 import { db } from '../db/db.js';
 import { parseHangul } from '../parse/hangul.js';
-import { readImage, toPng } from '../parse/image.js';
+import { isTransient, ocrImage, ocrPdf } from '../parse/ocr.js';
 import { parsePdf } from '../parse/pdf.js';
 
 /** 본문이 이보다 짧으면 이미지로만 올린 공지로 보고 이미지의 글자를 읽는다. */
 const SHORT_BODY = 80;
 
 const parsers: Record<string, (path: string) => Promise<string>> = {
-  '.pdf': parsePdf,
+  '.pdf': readPdf,
   '.hwpx': parseHangul,
   '.hwp': parseHangul,
 };
+
+/** 스캔본이나 포스터처럼 글자 정보가 없는 PDF는 OCR로 읽는다. */
+async function readPdf(path: string): Promise<string> {
+  const { text, pages } = await parsePdf(path);
+  return text.trim() || !env.GEMINI_API_KEY ? text : ocrPdf(path, pages);
+}
 
 interface Row {
   id: number;
@@ -63,28 +69,19 @@ export async function processAttachments(): Promise<void> {
       continue;
     }
 
-    let read = () => parse!(path);
-    if (row.kind === 'image') {
-      try {
-        const png = await toPng(path);
-        const text = await readImage(png);
-        read = async () => text;
-      } catch (err) {
-        count.retryLater++;
-        console.error(`[첨부] OCR 실패 id=${row.id} ${row.url}:`, err);
-        continue;
-      }
-    }
-
     try {
-      const text = normalize(await read());
+      const text = normalize(await (row.kind === 'image' ? ocrImage(path) : parse!(path)));
       if (!text) throw new Error('추출된 글자가 없습니다');
       updateStmt.run('done', text, row.id);
       count.done++;
     } catch (err) {
-      updateStmt.run('failed', null, row.id);
-      count.failed++;
-      console.error(`[첨부] 추출 실패 id=${row.id} ${row.url}:`, err instanceof Error ? err.message : err);
+      const retry = isTransient(err);
+      if (!retry) updateStmt.run('failed', null, row.id);
+      count[retry ? 'retryLater' : 'failed']++;
+      console.error(
+        `[첨부] ${retry ? '일시 오류' : '추출 실패'} id=${row.id} ${row.url}:`,
+        err instanceof Error ? err.message : err,
+      );
     }
   }
   console.log(

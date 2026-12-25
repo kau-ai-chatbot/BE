@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import JSZip from 'jszip';
+import { ApiError } from '@google/genai';
 import sharp from 'sharp';
 import { parsePost } from '../src/crawler/post.js';
 import { parseHangul } from '../src/parse/hangul.js';
 import { parseHwpx } from '../src/parse/hwpx.js';
-import { cleanOcr, toPng } from '../src/parse/image.js';
+import { cleanOcr, isTransient, stripPageMarks, toPng } from '../src/parse/ocr.js';
 
 const dir = await mkdtemp(join(tmpdir(), 'kau-parse-'));
 
@@ -51,4 +52,15 @@ test('확장자가 .hwp여도 내용이 hwpx면 hwpx로 읽는다', async () => 
   const path = join(dir, 'wrong.hwp');
   await writeFile(path, await zip.generateAsync({ type: 'nodebuffer' }));
   assert.equal((await parseHangul(path)).trim(), '본문');
+});
+
+test('서버 혼잡과 한도 초과만 나중에 다시 시도한다', () => {
+  const status = (s: number) => isTransient(new ApiError({ message: 'x', status: s }));
+  assert.deepEqual([503, 429, 400].map(status), [true, true, false]);
+  assert.equal(isTransient(new Error('추출된 글자가 없습니다')), false);
+});
+
+test('PDF OCR에서 빠진 쪽이 있으면 오류로 알린다', () => {
+  assert.equal(stripPageMarks('[[1]]\n표지\n[[2]]\n본문', 2), '\n표지\n\n본문');
+  assert.throws(() => stripPageMarks('[[1]]\n표지', 3), /2, 3/);
 });
