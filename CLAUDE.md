@@ -33,7 +33,10 @@ Node.js 22, TypeScript ESM, Fastify, zod, SQLite(better-sqlite3), cheerio. 임�
 ## Git
 
 - `main`에 직접 커밋한다. 이슈와 PR은 만들지 않는다.
-- 작업 단위로 나눠 커밋한다. 형식은 `feat|fix|docs|chore|refactor|test: 한국어 요약`.
+- 커밋 하나에는 한 가지 작업만 담고, 커밋마다 `npm run typecheck`가 통과해야 한다.
+- 형식은 `타입: 한국어 요약`. 요약은 50자 이내로 쓰고 마침표를 붙이지 않는다. 예: `feat: 일반공지 목록 크롤러 추가`
+- 타입: `feat` 기능, `fix` 버그 수정, `refactor` 동작 변화 없는 정리, `test` 테스트·eval, `docs` 문서, `chore` 설정·의존성·배포.
+- 이유가 제목만으로 드러나지 않으면 본문에 한두 줄 적는다.
 - 커밋에 `Co-Authored-By` 등 AI 표시를 넣지 않는다.
 - `git push`는 사용자 확인 후 한다.
 
