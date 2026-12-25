@@ -4,6 +4,7 @@ import { splitText } from '../src/ingest/chunk.js';
 import { DIMENSIONS } from '../src/ingest/embed.js';
 import { SearchIndex } from '../src/search/index.js';
 import { stripFiller, tokenize } from '../src/search/keyword.js';
+import { asksOpenNow, isOpen, periodStatus } from '../src/search/period.js';
 import { rank, titleFamily } from '../src/search/retrieve.js';
 
 test('조각은 800자를 넘지 않고 내용을 잃지 않는다', () => {
@@ -43,7 +44,8 @@ const chunks = [
 ];
 const vectors = new Float32Array(chunks.length * DIMENSIONS);
 [0, 0, 1].forEach((axis, doc) => vectors.set(vector(axis), doc * DIMENSIONS));
-const index = new SearchIndex(notices, chunks, vectors);
+const withPeriod = <T,>(n: T, applyEnd: string | null = null) => ({ ...n, applyEnd });
+const index = new SearchIndex(notices.map((n) => withPeriod(n)), chunks, vectors);
 const options = { now: new Date('2026-12-25') };
 const ids = (q: string, v: Float32Array | null = null) => rank(index, q, v, options).map((r) => r.noticeId);
 
@@ -80,7 +82,7 @@ test('학교 이름만 다른 공지는 두 개까지만 넣는다', () => {
   const list = ['가대', '나대', '다대', '라대'].map((s, i) => ({ id: i + 1, title: `2026 동계 계절학기 학점교류(${s})`, postedAt: '2026-11-01' }));
   list.push({ id: 5, title: '[2026 동계] 겨울 계절학기 실시 안내', postedAt: '2026-10-29' });
   const docs = list.map((n) => ({ noticeId: n.id, text: n.title }));
-  const found = rank(new SearchIndex(list, docs, new Float32Array(docs.length * DIMENSIONS)), '계절학기', null, options);
+  const found = rank(new SearchIndex(list.map((n) => withPeriod(n)), docs, new Float32Array(docs.length * DIMENSIONS)), '계절학기', null, options);
   assert.equal(found.length, 3);
   assert.ok(found.some((f) => f.noticeId === 5));
   assert.equal(titleFamily('2026학년도 1학기 안내(가대)'), titleFamily('2027학년도 2학기 안내(나대)'));
@@ -89,6 +91,41 @@ test('학교 이름만 다른 공지는 두 개까지만 넣는다', () => {
 test('관련 조각이 뒤에 있어도 첫 조각을 함께 넣는다', () => {
   const list = [{ id: 1, title: '안내', postedAt: '2026-12-01' }];
   const docs = ['신청 기간 12월', '유의사항', '환불 규정'].map((text) => ({ noticeId: 1, text }));
-  const [found] = rank(new SearchIndex(list, docs, new Float32Array(docs.length * DIMENSIONS)), '환불', null, options);
+  const [found] = rank(new SearchIndex(list.map((n) => withPeriod(n)), docs, new Float32Array(docs.length * DIMENSIONS)), '환불', null, options);
   assert.deepEqual(found?.chunks.map((c) => c.order), [0, 2]);
+});
+
+test('접수 중인 공지를 묻는 질문만 골라낸다', () => {
+  for (const q of ['일반공지에서 현재 신청 가능한 교내 공모전 알려줘', '지금 신청할 수 있는 장학금 뭐 있어?', '모집 중인 프로그램'])
+    assert.equal(asksOpenNow(q), true, q);
+  for (const q of ['2학기 수강신청은 보통 몇 학점까지 가능해?', '전과 신청 언제까지야?', '지금 성적 확인 돼?', '신청 가능한 학점은?'])
+    assert.equal(asksOpenNow(q), false, q);
+});
+
+test('마감 시각은 한국 시간으로 비교한다', () => {
+  const at = (iso: string) => new Date(iso);
+  assert.equal(isOpen('2026-12-18T17:00', at('2026-12-18T07:59:00Z')), true);
+  assert.equal(isOpen('2026-12-18T17:00', at('2026-12-18T08:01:00Z')), false);
+  assert.equal(isOpen('2026-12-18', at('2026-12-18T14:00:00Z')), true);
+  assert.equal(isOpen('2026-12-18', at('2026-12-18T15:01:00Z')), false);
+  assert.equal(isOpen(null, at('2026-12-18T14:00:00Z')), false);
+});
+
+test('접수 중을 묻는 질문에는 마감된 공지를 넣지 않는다', () => {
+  const list = [
+    withPeriod({ id: 1, title: '사진 공모전', postedAt: '2026-12-01' }, '2026-12-10'),
+    withPeriod({ id: 2, title: '영상 공모전 안내', postedAt: '2026-12-01' }, '2026-12-31'),
+  ];
+  const docs = list.map((n) => ({ noticeId: n.id, text: n.title }));
+  const small = new SearchIndex(list, docs, new Float32Array(docs.length * DIMENSIONS));
+  assert.deepEqual(rank(small, '지금 신청 가능한 공모전', null, options).map((r) => r.noticeId), [2]);
+  assert.equal(rank(small, '공모전 안내', null, options).length, 2);
+});
+
+test('접수 상태를 시작 전, 접수 중, 마감됨으로 나눈다', () => {
+  const at = new Date('2026-12-26T03:00:00Z');
+  assert.equal(periodStatus('2027-01-07T09:00', '2027-01-11T16:00', at), '접수 시작 전');
+  assert.equal(periodStatus('2026-12-26', '2026-12-26', at), '접수 중');
+  assert.equal(periodStatus(null, '2026-12-25', at), '마감됨');
+  assert.equal(periodStatus('2026-12-01', null, at), null);
 });

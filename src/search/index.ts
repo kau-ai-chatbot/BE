@@ -6,6 +6,7 @@ export interface IndexedNotice {
   id: number;
   title: string;
   postedAt: string;
+  applyEnd: string | null;
 }
 
 export interface IndexedChunk {
@@ -45,7 +46,8 @@ export class SearchIndex {
 }
 
 const noticesStmt = db.prepare<[], IndexedNotice>(
-  'SELECT id, title, posted_at AS postedAt FROM notices ORDER BY id',
+  `SELECT n.id, n.title, n.posted_at AS postedAt, f.apply_end AS applyEnd
+   FROM notices n LEFT JOIN facts f ON f.notice_id = n.id ORDER BY n.id`,
 );
 const chunksStmt = db.prepare<[], { notice_id: number; text: string; embedding: Buffer | null }>(
   'SELECT notice_id, text, embedding FROM chunks ORDER BY notice_id, ord',

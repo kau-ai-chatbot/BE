@@ -1,6 +1,7 @@
 import { embed } from '../ingest/embed.js';
 import { getIndex, type SearchIndex } from './index.js';
-import { stripFiller } from './keyword.js';
+import { stripFiller, type Hit } from './keyword.js';
+import { asksOpenNow, isOpen } from './period.js';
 
 const CANDIDATES = 100;
 const RRF_K = 60;
@@ -27,15 +28,28 @@ export function rank(
   { limit = 5, chunksPerNotice = 3, now = new Date() } = {},
 ): RetrievedNotice[] {
   const query = stripFiller(question);
-  const chunkLists = [{ hits: index.texts.search(query, CANDIDATES), weight: 1 }];
-  if (vector) chunkLists.push({ hits: index.semantic(vector, CANDIDATES), weight: SEMANTIC_WEIGHT });
+  // 접수 중인 공지를 묻는 질문이면 후보를 자르기 전에 마감된 글을 뺀다.
+  const open = asksOpenNow(question)
+    ? new Set(index.notices.filter((n) => isOpen(n.applyEnd, now)).map((n) => n.id))
+    : null;
+  const pick = (search: (limit: number) => Hit[], noticeOf: (doc: number) => number) =>
+    open
+      ? search(Infinity).filter(({ doc }) => open.has(noticeOf(doc))).slice(0, CANDIDATES)
+      : search(CANDIDATES);
+  const ofTitle = (doc: number) => index.notices[doc]!.id;
+  const ofChunk = (doc: number) => index.chunks[doc]!.noticeId;
+
+  const chunkLists = [{ hits: pick((n) => index.texts.search(query, n), ofChunk), weight: 1 }];
+  if (vector) {
+    chunkLists.push({ hits: pick((n) => index.semantic(vector, n), ofChunk), weight: SEMANTIC_WEIGHT });
+  }
 
   const noticeScores = new Map<number, number>();
   const chunkScores = new Map<number, number>();
   const add = (map: Map<number, number>, key: number, position: number, weight = 1) =>
     map.set(key, (map.get(key) ?? 0) + weight / (RRF_K + position + 1));
 
-  index.titles.search(query, CANDIDATES).forEach(({ doc }, i) => add(noticeScores, index.notices[doc]!.id, i));
+  pick((n) => index.titles.search(query, n), ofTitle).forEach(({ doc }, i) => add(noticeScores, ofTitle(doc), i));
   for (const { hits, weight } of chunkLists) {
     hits.forEach(({ doc }, i) => add(chunkScores, doc, i, weight));
     // 조각이 많은 공지가 유리하지 않도록 공지마다 가장 높은 조각의 순위만 센다.
