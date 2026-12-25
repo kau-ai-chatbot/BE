@@ -7,7 +7,7 @@ import JSZip from 'jszip';
 import sharp from 'sharp';
 import { parsePost } from '../src/crawler/post.js';
 import { parseHwpx } from '../src/parse/hwpx.js';
-import { toPng } from '../src/parse/image.js';
+import { cleanOcr, toPng } from '../src/parse/image.js';
 
 const dir = await mkdtemp(join(tmpdir(), 'kau-parse-'));
 
@@ -38,4 +38,8 @@ test('GIF를 PNG로 바꾼다', async () => {
   await sharp({ create: { width: 20, height: 10, channels: 3, background: 'red' } }).gif().toFile(path);
   const meta = await sharp(await toPng(path)).metadata();
   assert.deepEqual([meta.format, meta.width, meta.height], ['png', 20, 10]);
+});
+
+test('OCR 결과에서 표 구분선과 <br>만 없앤다', () => {
+  assert.equal(cleanOcr('구분 | 기간\n---|---\n신청<br>기간 | 01.07 ~ 11\n- 다 음 -\n'), '구분 | 기간\n신청 기간 | 01.07 ~ 11\n- 다 음 -\n');
 });

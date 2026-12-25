@@ -30,5 +30,10 @@ export async function readImage(png: Buffer): Promise<string> {
   const reason = res.candidates?.[0]?.finishReason;
   // 중간에 잘린 결과를 저장하면 날짜가 빠진 공지가 된다.
   if (reason !== 'STOP') throw new Error(`OCR이 끝까지 진행되지 않았습니다: ${reason ?? '응답 없음'}`);
-  return res.text ?? '';
+  return cleanOcr(res.text ?? '');
+}
+
+/** 모델이 표에 섞어 쓰는 HTML 줄바꿈과 마크다운 구분선을 없앤다. */
+export function cleanOcr(text: string): string {
+  return text.replace(/<br\s*\/?>/gi, ' ').replace(/^[ |:-]*-{3,}[ |:-]*\|[ |:-]*\n/gm, '');
 }
