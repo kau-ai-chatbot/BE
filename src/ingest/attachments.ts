@@ -1,9 +1,10 @@
 import { extname } from 'node:path';
 import { env } from '../config/env.js';
+import { isTransient } from '../config/gemini.js';
 import { download } from '../crawler/attachments.js';
 import { db } from '../db/db.js';
 import { parseHangul } from '../parse/hangul.js';
-import { isTransient, ocrImage, ocrPdf } from '../parse/ocr.js';
+import { ocrImage, ocrPdf } from '../parse/ocr.js';
 import { parsePdf } from '../parse/pdf.js';
 
 /** 본문이 이보다 짧으면 이미지로만 올린 공지로 보고 이미지의 글자를 읽는다. */
@@ -34,17 +35,19 @@ async function readPdf(path: string): Promise<string> {
 
 interface Row {
   id: number;
+  notice_id: number;
   url: string;
   kind: 'file' | 'image';
   body_length: number;
 }
 
 const pendingStmt = db.prepare<[], Row>(`
-  SELECT a.id, a.url, a.kind, length(coalesce(n.body_text, '')) AS body_length
+  SELECT a.id, a.notice_id, a.url, a.kind, length(coalesce(n.body_text, '')) AS body_length
   FROM attachments a JOIN notices n ON n.id = a.notice_id
   WHERE a.status = 'pending' ORDER BY n.posted_at DESC, a.id
 `);
 const updateStmt = db.prepare('UPDATE attachments SET status = ?, text = ? WHERE id = ?');
+const clearChunksStmt = db.prepare('DELETE FROM chunks WHERE notice_id = ?');
 
 export function normalize(text: string): string {
   return text
@@ -84,6 +87,8 @@ export async function processAttachments(): Promise<void> {
       const text = normalize(await (row.kind === 'image' ? ocrImage(path) : parse!(path)));
       if (!text) throw new Error('추출된 글자가 없습니다');
       updateStmt.run('done', text, row.id);
+      // 첨부가 늦게 추출된 공지는 조각을 다시 만든다.
+      clearChunksStmt.run(row.notice_id);
       count.done++;
     } catch (err) {
       const retry = isTransient(err);

@@ -9,7 +9,8 @@ import sharp from 'sharp';
 import { parsePost } from '../src/crawler/post.js';
 import { parseHangul } from '../src/parse/hangul.js';
 import { parseHwpx } from '../src/parse/hwpx.js';
-import { cleanOcr, isTransient, stripPageMarks, toPng } from '../src/parse/ocr.js';
+import { isTransient, retryDelayMs } from '../src/config/gemini.js';
+import { cleanOcr, stripPageMarks, toPng } from '../src/parse/ocr.js';
 
 const dir = await mkdtemp(join(tmpdir(), 'kau-parse-'));
 
@@ -54,13 +55,20 @@ test('확장자가 .hwp여도 내용이 hwpx면 hwpx로 읽는다', async () => 
   assert.equal((await parseHangul(path)).trim(), '본문');
 });
 
-test('서버 혼잡과 한도 초과만 나중에 다시 시도한다', () => {
+test('서버 혼잡, 한도, 결제 오류만 나중에 다시 시도한다', () => {
   const status = (s: number) => isTransient(new ApiError({ message: 'x', status: s }));
-  assert.deepEqual([503, 429, 400].map(status), [true, true, false]);
+  assert.deepEqual([503, 429, 402, 400].map(status), [true, true, true, false]);
   assert.equal(isTransient(new Error('추출된 글자가 없습니다')), false);
 });
 
 test('PDF OCR에서 빠진 쪽이 있으면 오류로 알린다', () => {
   assert.equal(stripPageMarks('[[1]]\n표지\n[[2]]\n본문', 2), '\n표지\n\n본문');
   assert.throws(() => stripPageMarks('[[1]]\n표지', 3), /2, 3/);
+});
+
+test('분당 한도는 기다리고 하루 한도는 멈춘다', () => {
+  const quota = (id: string) =>
+    new ApiError({ status: 429, message: `{"quotaId":"EmbedContent${id}","retryDelay":"16s"}` });
+  assert.equal(retryDelayMs(quota('TokensPerMinute')), 17_000);
+  assert.equal(retryDelayMs(quota('RequestsPerDay')), null);
 });

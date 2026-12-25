@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { ApiError, GoogleGenAI } from '@google/genai';
 import sharp from 'sharp';
 import { env } from '../config/env.js';
+import { gemini } from '../config/gemini.js';
 
 const PROMPT = `대학 공지의 글자를 그대로 옮겨 적으세요.
 - 보이는 글자만 적습니다. 요약, 해석, 설명, 추측을 하지 않습니다.
@@ -18,8 +18,6 @@ export function toPng(path: string): Promise<Buffer> {
     .png()
     .toBuffer();
 }
-
-let client: GoogleGenAI | undefined;
 
 export async function ocrImage(path: string): Promise<string> {
   return ocr('image/png', await toPng(path), PROMPT);
@@ -41,16 +39,8 @@ export function stripPageMarks(text: string, pages: number): string {
   return text.replace(/\[\[\d+\]\]/g, '');
 }
 
-/** 한도 초과나 서버 혼잡처럼 나중에 다시 하면 풀릴 수 있는 오류인지 구분한다. */
-export function isTransient(err: unknown): boolean {
-  if (err instanceof ApiError) return err.status === 429 || err.status >= 500;
-  if (!(err instanceof Error)) return false;
-  return err.name === 'TimeoutError' || err.name === 'AbortError' || /fetch failed/.test(err.message);
-}
-
 async function ocr(mimeType: string, data: Buffer, prompt: string): Promise<string> {
-  client ??= new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-  const res = await client.models.generateContent({
+  const res = await gemini().models.generateContent({
     model: env.OCR_MODEL,
     contents: [{ inlineData: { mimeType, data: data.toString('base64') } }, { text: prompt }],
     config: { temperature: 0, abortSignal: AbortSignal.timeout(180_000) },
