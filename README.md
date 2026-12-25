@@ -46,6 +46,7 @@ API 계약과 설계는 [docs/SPEC.md](docs/SPEC.md)에 있습니다.
 | unpdf | PDF 첨부에서 텍스트 추출 |
 | jszip | HWPX 압축 해제 |
 | sharp | 이미지 공지(GIF 등)를 OCR용 PNG로 변환 |
-| @google/genai | 이미지 공지의 글자 읽기(OCR) |
+| groq-sdk | 답변 생성 |
+| @google/genai | 이미지 공지의 글자 읽기(OCR), 임베딩, 예비 답변 생성 |
 | pyhwp, six (Python) | 구형 HWP 텍스트 추출. six는 pyhwp가 쓰지만 의존성에 빠져 있어 직접 설치 |
 | typescript, tsx, @types/* | 타입 검사와 개발 실행 |
