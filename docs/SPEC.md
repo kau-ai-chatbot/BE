@@ -159,7 +159,7 @@ src/
   server.ts            Fastify 앱, /api/chat, /health
   config/              env 로딩, boards.ts
   crawler/             list.ts, post.ts, attachments.ts
-  parse/               pdf.ts, hwpx.ts, hwp.ts, image.ts
+  parse/               pdf.ts, hangul.ts(hwp·hwpx 구분), hwpx.ts, hwp.ts, image.ts
   db/                  schema.sql, db.ts
   ingest/              facts.ts, chunk.ts, embed.ts, run.ts
   search/              index.ts (메모리 인덱스), retrieve.ts
