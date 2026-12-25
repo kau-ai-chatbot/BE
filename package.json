@@ -11,11 +11,13 @@
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json && node -e \"require('fs').copyFileSync('src/db/schema.sql','dist/db/schema.sql')\"",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
     "better-sqlite3": "^13.2.0",
+    "cheerio": "^1.2.0",
     "fastify": "^5.12.10",
     "zod": "^4.6.7"
   },
