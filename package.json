@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json && node -e \"require('fs').copyFileSync('src/db/schema.sql','dist/db/schema.sql')\"",
     "start": "node dist/server.js",
+    "crawl": "tsx src/ingest/run.ts",
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {

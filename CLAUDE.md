@@ -45,10 +45,12 @@ Node.js 22, TypeScript ESM, Fastify, zod, SQLite(better-sqlite3), cheerio. 임�
 ```
 npm run dev         # 개발 서버
 npm run typecheck   # 타입 검사
+npm test            # 단위 테스트
+npm run crawl       # 증분 수집 (전체 재확인은 -- --full)
 npm run build && npm start
 ```
 
-`npm run crawl`, `npm run eval`은 해당 단계에서 추가한다.
+`npm run eval`은 해당 단계에서 추가한다.
 
 ## 진행 상황 (SPEC §11, 목표 12/31)
 
