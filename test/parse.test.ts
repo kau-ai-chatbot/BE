@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import JSZip from 'jszip';
+import sharp from 'sharp';
+import { parsePost } from '../src/crawler/post.js';
+import { parseHwpx } from '../src/parse/hwpx.js';
+import { toPng } from '../src/parse/image.js';
+
+const dir = await mkdtemp(join(tmpdir(), 'kau-parse-'));
+
+test('이미지로만 올린 공지에서 이미지 주소를 얻는다', () => {
+  const html = `<div class="view_header"><h4>전과 안내</h4><ul><li class="date">2026-12-02</li></ul></div>
+    <div class="view_conts"><p><img src="/upfile/a.gif" alt="안내001"><img src="data:image/png;base64,AA"></p></div>`;
+  const post = parsePost(html, 'https://www.kau.ac.kr/kaulife/acdnoti.php?seq=1');
+  assert.equal(post.bodyText, '');
+  assert.deepEqual(post.images, [{ filename: '안내001', url: 'https://www.kau.ac.kr/upfile/a.gif' }]);
+});
+
+test('hwpx의 문단과 표를 구역 순서대로 추출한다', async () => {
+  const p = (t: string) => `<hp:p><hp:run><hp:t>${t}</hp:t></hp:run></hp:p>`;
+  const cell = (t: string) => `<hp:tc><hp:subList>${p(t)}</hp:subList></hp:tc>`;
+  const section = (body: string) => `<?xml version="1.0"?><hs:sec xmlns:hs="s" xmlns:hp="p">${body}</hs:sec>`;
+  const zip = new JSZip();
+  zip.file('Contents/section10.xml', section(p('마지막')));
+  zip.file('Contents/section2.xml', section(`<hp:p><hp:run><hp:tbl><hp:tr>${cell('접수')}${cell('12.18')}</hp:tr></hp:tbl></hp:run></hp:p>`));
+  zip.file('Contents/section0.xml', section(p('안내')));
+  const path = join(dir, 'a.hwpx');
+  await writeFile(path, await zip.generateAsync({ type: 'nodebuffer' }));
+  const lines = (await parseHwpx(path)).split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  assert.deepEqual(lines, ['안내', '접수 | 12.18 |', '마지막']);
+});
+
+test('GIF를 PNG로 바꾼다', async () => {
+  const path = join(dir, 'a.gif');
+  await sharp({ create: { width: 20, height: 10, channels: 3, background: 'red' } }).gif().toFile(path);
+  const meta = await sharp(await toPng(path)).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ['png', 20, 10]);
+});

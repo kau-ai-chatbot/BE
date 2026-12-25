@@ -15,6 +15,9 @@ const schema = z.object({
   /** 최초 수집 때 거슬러 올라갈 기간. 고정 글에는 적용하지 않는다. */
   CRAWL_MAX_AGE_DAYS: z.coerce.number().int().positive().default(365),
   DB_PATH: z.string().default('data/kau.db'),
+  OCR_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  /** pyhwp가 설치된 Python 실행 파일 */
+  PYTHON_BIN: z.string().default('python'),
   TZ: z.string().default('Asia/Seoul'),
 });
 

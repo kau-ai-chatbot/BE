@@ -5,6 +5,7 @@ import { fetchHtml } from '../crawler/http.js';
 import { collectItems, parseList } from '../crawler/list.js';
 import { parsePost } from '../crawler/post.js';
 import { isKnown, saveNotice } from '../db/notices.js';
+import { processAttachments } from './attachments.js';
 
 const STOP_AFTER_KNOWN = 20;
 
@@ -37,9 +38,9 @@ async function crawlBoard(board: Board, full: boolean) {
 }
 
 /** 게시판 하나가 실패해도 나머지는 계속한다. 예외를 던지지 않고 실패 건수를 돌려준다. */
-export async function runIngest({ full = false } = {}): Promise<number> {
+export async function runIngest({ full = false, attachmentsOnly = false } = {}): Promise<number> {
   let failed = 0;
-  for (const board of boards) {
+  for (const board of attachmentsOnly ? [] : boards) {
     try {
       failed += await crawlBoard(board, full);
     } catch (err) {
@@ -47,10 +48,19 @@ export async function runIngest({ full = false } = {}): Promise<number> {
       console.error(`[${board.name}] 수집 실패:`, err);
     }
   }
+  try {
+    await processAttachments();
+  } catch (err) {
+    failed++;
+    console.error('[첨부] 처리 실패:', err);
+  }
   return failed;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const failed = await runIngest({ full: process.argv.includes('--full') });
+  const failed = await runIngest({
+    full: process.argv.includes('--full'),
+    attachmentsOnly: process.argv.includes('--attachments'),
+  });
   if (failed > 0) process.exitCode = 1;
 }
