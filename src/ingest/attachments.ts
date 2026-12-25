@@ -15,10 +15,21 @@ const parsers: Record<string, (path: string) => Promise<string>> = {
   '.hwp': parseHangul,
 };
 
-/** 스캔본이나 포스터처럼 글자 정보가 없는 PDF는 OCR로 읽는다. */
+/** 한 쪽 평균 글자 수가 이보다 적으면 내용이 이미지로 들어간 PDF로 본다. */
+const SPARSE_PAGE = 100;
+
+/** 스캔본이나 포스터처럼 글자 정보가 거의 없는 PDF는 OCR로 읽고, 더 많이 읽힌 쪽을 쓴다. */
 async function readPdf(path: string): Promise<string> {
   const { text, pages } = await parsePdf(path);
-  return text.trim() || !env.GEMINI_API_KEY ? text : ocrPdf(path, pages);
+  const found = text.trim().length;
+  if (found >= pages * SPARSE_PAGE || !env.GEMINI_API_KEY) return text;
+  try {
+    const read = await ocrPdf(path, pages);
+    return read.trim().length > found ? read : text;
+  } catch (err) {
+    if (found === 0 || isTransient(err)) throw err;
+    return text;
+  }
 }
 
 interface Row {

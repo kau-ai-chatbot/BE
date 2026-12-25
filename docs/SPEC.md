@@ -44,7 +44,7 @@ Content-Type: application/json
 | 크롤링 | 내장 `fetch` + cheerio |
 | PDF | `unpdf` |
 | HWPX | jszip으로 압축 해제 후 `Contents/section*.xml`에서 텍스트 추출 |
-| 이미지 공지 | 본문이 80자 미만이면 본문 이미지를 sharp로 PNG 변환 후 Gemini `gemini-3.5-flash-lite`로 글자 읽기(OCR). 글자 정보가 없는 PDF도 같은 모델로 읽음 |
+| 이미지 공지 | 본문이 80자 미만이면 본문 이미지를 sharp로 PNG 변환 후 Gemini `gemini-3.5-flash-lite`로 글자 읽기(OCR). 쪽당 평균 100자 미만인 PDF도 같은 모델로 읽음 |
 | HWP (구형) | `scripts/hwp2txt.py`가 pyhwp로 텍스트 추출(`hwp5txt`는 표 내용을 버려서 쓰지 않음). Node는 `child_process`로 실행하고 결과 텍스트만 받음 |
 | DB | SQLite (`better-sqlite3`), 파일은 `data/kau.db` |
 | 임베딩 | Gemini `gemini-embedding-001` (`@google/genai`) |
