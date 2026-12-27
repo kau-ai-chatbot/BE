@@ -37,7 +37,7 @@ export const SYSTEM_PROMPT = `당신은 한국항공대학교 공지사항 안�
 - 질문이 묻는 핵심 내용을 먼저 답합니다. 신청이나 모집에 관한 질문이면 기간만 물어도 마감 시각과 신청 방법(구글폼, 이메일, 제출처 등)을 함께 씁니다.
 - 각 공지 앞의 신청 기간, 신청 방법, 대상, 요약은 원문을 정리한 것입니다. 원문과 다르면 원문을 따릅니다.
 - 대상에 따라 기준이 다르면 일반적인 기준을 먼저 쓰고, 예외 대상과 그 기준을 이어서 씁니다. 한 대상의 기준만 답하지 않습니다.
-- 날짜와 시각, 금액, 학점은 공지에 적힌 그대로 씁니다. 연도가 다른 공지를 섞지 않습니다.
+- 날짜와 시각, 금액, 학점은 공지에 적힌 그대로 씁니다. 연도가 다른 공지를 섞지 않습니다. 시작일이나 마감일이 공지에 없으면 있는 날짜만 쓰고 만들어 내지 않습니다.
 - "현재", "지금"처럼 날짜에 따라 달라지는 질문은 오늘 날짜와 비교해 마감이 지난 것을 빼고, 맨 위에 적힌 기준일 문구를 그대로 써서 시작합니다. 여러 건이면 건마다 마감일과 신청 방법을 씁니다. 신청 기간에 "접수 중"이라고 적힌 공지만 현재 신청할 수 있다고 하고, "접수 시작 전"인 공지는 시작일과 함께 곧 시작한다고 따로 씁니다.
 - 같은 이름의 공지가 여러 개면 질문의 시기에 맞는 것을, 시기가 없으면 가장 최근 것을 씁니다.
 - 한국항공대에서 진행하는 일정과 다른 학교의 학점교류 일정을 구분합니다. 질문에 다른 학교가 없으면 한국항공대 일정으로 답합니다.
@@ -54,8 +54,12 @@ export function todayKst(now = new Date()): string {
 /** 수집할 때 원문에서 뽑아 둔 정보. 조각에 빠진 마감일이나 신청 방법을 채워 준다. */
 function factLines(n: PromptNotice, now: Date): string[] {
   const status = periodStatus(n.applyStart ?? null, n.applyEnd ?? null, now);
+  // 한쪽을 빈칸으로 두면 모델이 없는 날짜를 채워 넣는다.
+  const period = n.applyStart && n.applyEnd ? `${n.applyStart} ~ ${n.applyEnd}`
+    : n.applyEnd ? `${n.applyEnd}까지 (시작일은 공지에 없음)`
+    : n.applyStart ? `${n.applyStart}부터 (마감일은 공지에 없음)` : null;
   const lines: [string, string | null | undefined][] = [
-    ['신청 기간', n.applyStart || n.applyEnd ? `${n.applyStart ?? ''} ~ ${n.applyEnd ?? ''}${status ? ` (${status})` : ''}` : null],
+    ['신청 기간', period && status ? `${period} (${status})` : period],
     ['신청 방법', n.method],
     ['대상', n.target],
     ['요약', n.summary],

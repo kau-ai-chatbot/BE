@@ -52,3 +52,11 @@ test('프롬프트의 오늘 날짜는 한국 시간이다', () => {
   const notice = { id: 7, board: '학사공지', title: '전과', postedAt: '2026-12-02', chunks: ['[학사공지] 전과 (2026-12-02)\n본문'] };
   assert.match(userPrompt('질문?', [notice], now), /<공지 id="7">\n\[학사공지\] 전과 \(2026-12-02\)\n본문\n<\/공지>/);
 });
+
+test('시작일이 없으면 빈칸 대신 없다고 적어 모델이 지어내지 않게 한다', () => {
+  const now = new Date('2026-12-26T03:00:00Z');
+  const base = { id: 7, board: '일반공지', title: '클리닉', postedAt: '2026-12-15', chunks: ['본문'] };
+  const text = userPrompt('질문?', [{ ...base, applyStart: null, applyEnd: '2026-12-30' }], now);
+  assert.match(text, /신청 기간: 2026-12-30까지 \(시작일은 공지에 없음\) \(접수 중\)/);
+  assert.doesNotMatch(userPrompt('질문?', [base], now), /신청 기간/);
+});
