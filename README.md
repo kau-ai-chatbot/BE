@@ -30,6 +30,8 @@ npm run crawl -- --attachments   # 대기 중인 첨부와 이미지만 처리
 
 임베딩은 한 번에 800개까지 처리하고 남은 것은 다음 실행 때 이어서 합니다. Gemini 무료 한도(하루 1,000개)를 질문 검색과 나눠 쓰기 때문이며, `EMBED_MAX_PER_RUN`으로 바꿀 수 있습니다.
 
+서버를 켜 두면 매일 06:00(KST)에 자동으로 수집하고 검색에 반영합니다. 시각은 `CRAWL_CRON`으로 바꾸고, 비우면 수집하지 않습니다. 개발 PC와 서버가 같은 Gemini 키를 쓰면 하루 한도를 나눠 쓰므로 한쪽은 비워 둡니다.
+
 중간에 실패한 글이 있으면 `--full`로 다시 수집합니다.
 
 ## 배포
@@ -54,6 +56,7 @@ API 계약과 설계는 [docs/SPEC.md](docs/SPEC.md)에 있습니다.
 | fastify | API 서버 |
 | @fastify/cors | 허용된 프론트 도메인만 접근 |
 | zod | 환경 변수와 요청 검증 |
+| node-cron | 매일 06:00 공지 자동 수집 |
 | better-sqlite3 | 파일 하나로 운영하는 DB |
 | cheerio | 공지 HTML에서 제목·본문·첨부 추출 |
 | unpdf | PDF 첨부에서 텍스트 추출 |

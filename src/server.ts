@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { env } from './config/env.js';
+import { startSchedule } from './schedule.js';
 import { reloadIndex } from './search/index.js';
 
 const app = await buildApp();
@@ -17,3 +18,4 @@ try {
   app.log.error(err);
   process.exit(1);
 }
+startSchedule(app.log);
