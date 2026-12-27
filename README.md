@@ -32,6 +32,19 @@ npm run crawl -- --attachments   # 대기 중인 첨부와 이미지만 처리
 
 중간에 실패한 글이 있으면 `--full`로 다시 수집합니다.
 
+## 배포
+
+Docker가 설치된 서버에서 실행합니다. Caddy가 HTTPS 인증서를 자동으로 발급하며, 80과 443 포트가 열려 있어야 합니다.
+
+```
+cp .env.example .env      # API 키와 ALLOWED_ORIGINS 입력, DOMAIN=서버 도메인 추가
+sudo chown -R 1000:1000 data   # 컨테이너가 node 사용자(1000)로 실행된다
+docker compose up -d --build
+docker compose exec api node dist/ingest/run.js   # 공지 수집
+```
+
+도메인이 없으면 `DOMAIN=1-2-3-4.sslip.io`처럼 서버 IP로 만든 주소를 쓸 수 있습니다. 수집해 둔 `data/kau.db`를 서버의 `data/`에 옮기면 처음부터 수집하지 않아도 됩니다. 복사하기 전에 수집을 끝내야 합니다.
+
 API 계약과 설계는 [docs/SPEC.md](docs/SPEC.md)에 있습니다.
 
 ## 의존성
