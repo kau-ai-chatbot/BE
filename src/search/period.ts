@@ -15,8 +15,15 @@ export function isOpen(applyEnd: string | null, now: Date): boolean {
 }
 
 /** 접수 상태. 날짜 비교를 모델에 맡기지 않으려고 코드로 계산한다. 마감일을 모르면 null이다. */
-export function periodStatus(applyStart: string | null, applyEnd: string | null, now: Date): string | null {
-  if (applyStart && nowKst(now) < applyStart) return '접수 시작 전';
+export function periodState(applyStart: string | null, applyEnd: string | null, now: Date): 'upcoming' | 'open' | 'closed' | null {
+  if (applyStart && nowKst(now) < applyStart) return 'upcoming';
   if (!applyEnd) return null;
-  return isOpen(applyEnd, now) ? '접수 중' : '마감됨';
+  return isOpen(applyEnd, now) ? 'open' : 'closed';
+}
+
+const STATE_NAMES = { upcoming: '접수 시작 전', open: '접수 중', closed: '마감됨' };
+
+export function periodStatus(applyStart: string | null, applyEnd: string | null, now: Date): string | null {
+  const state = periodState(applyStart, applyEnd, now);
+  return state && STATE_NAMES[state];
 }

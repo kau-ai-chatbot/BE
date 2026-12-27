@@ -35,6 +35,43 @@ Content-Type: application/json
 - `GET /health`는 `{"ok": true, "notices": <DB 공지 수>}`를 돌려준다.
 - CORS는 `ALLOWED_ORIGINS`에 있는 프론트 도메인만 허용한다.
 
+### 웹 화면용 `POST /api/chat/web`
+
+프론트 화면에서만 쓴다. 심사용 `/api/chat`과 요청은 같고 응답만 다르다. LLM은 똑같이 1회 호출한다.
+
+신청·모집 공지를 묻는 질문은 카드로 답한다.
+
+```
+{
+  "type": "tickets",
+  "message": "1건을 찾았어요.",
+  "tickets": [{
+    "id": "11624",
+    "title": "[미래교육혁신원 교수학습센터] 2027년 1월 영어 스피치(스피킹/발음) 클리닉 참여자 모집",
+    "status": "open",
+    "start_date": null,
+    "deadline": "2026-12-30",
+    "deadline_time": null,
+    "deadline_label": "마감",
+    "target": "학부 재학생 및 휴학생",
+    "method": "학생역량관리시스템 로그인 후 신청",
+    "url": "https://www.kau.ac.kr/kaulife/notice.php?code=s1101&page=&mode=read&seq=11624"
+  }]
+}
+```
+
+그 밖의 질문, 공지를 못 찾은 경우, 잘못된 요청과 오류는 문장으로 답한다. HTTP 상태는 항상 200이다.
+
+```
+{"type": "text", "message": "관련 공지를 찾지 못했습니다.", "tickets": [], "sources": []}
+```
+
+- `id`: 공지의 `seq`. `title`: 공지 원래 제목.
+- `status`: `open`(접수 중), `upcoming`(시작 전), `closed`(마감), `null`(기간 정보 없음). 코드가 날짜로 계산한다.
+- `start_date`, `deadline`: `YYYY-MM-DD`. `deadline_time`: `HH:MM`. `target`, `method`: 문장. 공지에 없으면 모두 `null`.
+- `deadline_label`: 항상 "마감".
+- 카드 값은 LLM이 고른 공지 ID로 DB에서 찾아 채운다. LLM이 쓴 문자열은 문장 답변의 `message`에만 쓴다.
+
 ## 3. 기술 스택
 
 | 영역 | 선택 |

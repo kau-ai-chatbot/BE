@@ -16,6 +16,7 @@ API가 절대 죽지 않음 > 출처·날짜 정확도 > 응답 속도(질문당
 - `POST /api/chat`: `{"question"}` → `{"answer": string, "sources": string[], "gen_time": 정수 ms}`
 - 잘못된 요청이나 내부 오류에도 200 + 정상 JSON. 근거가 없으면 "관련 공지를 찾지 못했습니다."와 빈 `sources`.
 - `sources`는 LLM이 고른 공지 ID로 DB에서 찾은 URL만 쓴다.
+- `POST /api/chat/web`: 프론트 화면용. 카드(`tickets`) 또는 문장(`text`)으로 답한다. 형식은 SPEC §2.
 - `GET /health`: `{"ok": true, "notices": n}`
 
 ## 스택 (SPEC §3)

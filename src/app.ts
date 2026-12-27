@@ -1,7 +1,8 @@
 import cors from '@fastify/cors';
 import Fastify, { type FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { answerQuestion, UNAVAILABLE, type Answer } from './answer/answer.js';
+import { answerForWeb, answerQuestion, UNAVAILABLE, type Answer } from './answer/answer.js';
+import type { WebAnswer } from './answer/web.js';
 import { env } from './config/env.js';
 import { countNotices } from './db/db.js';
 
@@ -15,7 +16,7 @@ declare module 'fastify' {
   }
 }
 
-export async function buildApp({ answer = answerQuestion, logger = true } = {}) {
+export async function buildApp({ answer = answerQuestion, webAnswer = answerForWeb, logger = true } = {}) {
   const app = Fastify({ logger });
   await app.register(cors, { origin: env.ALLOWED_ORIGINS });
 
@@ -45,6 +46,23 @@ export async function buildApp({ answer = answerQuestion, logger = true } = {}) 
     } catch (err) {
       req.log.error(err);
       return reply(req, { answer: UNAVAILABLE, sources: [] });
+    }
+  });
+
+  const webText = (message: string): WebAnswer => ({ type: 'text', message, tickets: [], sources: [] });
+  app.post('/api/chat/web', {
+    errorHandler: (err, req, res) => {
+      req.log.warn(err);
+      return res.code(200).send(webText(INVALID));
+    },
+  }, async (req) => {
+    const body = bodySchema.safeParse(req.body);
+    if (!body.success) return webText(INVALID);
+    try {
+      return await webAnswer(body.data.question.slice(0, MAX_QUESTION));
+    } catch (err) {
+      req.log.error(err);
+      return webText(UNAVAILABLE);
     }
   });
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toAnswer } from '../src/answer/answer.js';
 import { NOT_FOUND, todayKst, userPrompt } from '../src/answer/prompt.js';
+import { toWebAnswer } from '../src/answer/web.js';
 import { buildApp } from '../src/app.js';
 
 const app = await buildApp({
@@ -9,6 +10,10 @@ const app = await buildApp({
   answer: async (q) => {
     if (q === '오류') throw new Error('실패');
     return { answer: `답: ${q}`, sources: ['https://www.kau.ac.kr/x'] };
+  },
+  webAnswer: async (q) => {
+    if (q === '오류') throw new Error('실패');
+    return { type: 'text', message: q, tickets: [], sources: [] };
   },
 });
 const post = async (payload: string, type = 'application/json') => {
@@ -59,4 +64,38 @@ test('시작일이 없으면 빈칸 대신 없다고 적어 모델이 지어내�
   const text = userPrompt('질문?', [{ ...base, applyStart: null, applyEnd: '2026-12-30' }], now);
   assert.match(text, /신청 기간: 2026-12-30까지 \(시작일은 공지에 없음\) \(접수 중\)/);
   assert.doesNotMatch(userPrompt('질문?', [base], now), /신청 기간/);
+});
+
+test('웹 화면용 주소도 잘못된 요청과 오류에 200과 text로 답한다', async () => {
+  const ask = async (payload: string, type = 'application/json') => {
+    const res = await app.inject({ method: 'POST', url: '/api/chat/web', payload, headers: { 'content-type': type } });
+    assert.equal(res.statusCode, 200);
+    return res.json();
+  };
+  assert.deepEqual(await ask('{"question":" 전과 "}'), { type: 'text', message: '전과', tickets: [], sources: [] });
+  for (const args of [['{깨진'], ['{}'], ['질문', 'text/plain'], ['{"question":"오류"}']] as [string, string?][]) {
+    const body = await ask(...args);
+    assert.deepEqual(Object.keys(body), ['type', 'message', 'tickets', 'sources']);
+    assert.equal(body.type, 'text');
+    assert.deepEqual([body.tickets, body.sources], [[], []]);
+  }
+});
+
+test('신청 공지는 DB 값으로 카드를 만들고, 정보가 없으면 문장으로 답한다', () => {
+  const now = new Date('2026-12-28T03:00:00Z');
+  const answer = { answer: '답', sources: ['https://www.kau.ac.kr/1'] };
+  const row = { seq: '1', title: '[학사] 전과', url: 'https://www.kau.ac.kr/1', applyStart: '2027-01-07T09:00', applyEnd: '2027-01-11T16:00', method: '방문', target: null };
+  const empty = { ...row, applyStart: null, applyEnd: null, method: null };
+  assert.deepEqual(toWebAnswer(answer, true, [row, empty], now), {
+    type: 'tickets',
+    message: '1건을 찾았어요.',
+    tickets: [{
+      id: '1', title: '[학사] 전과', status: 'upcoming', start_date: '2027-01-07', deadline: '2027-01-11',
+      deadline_time: '16:00', deadline_label: '마감', target: null, method: '방문', url: 'https://www.kau.ac.kr/1',
+    }],
+  });
+  const text = { type: 'text', message: '답', tickets: [], sources: answer.sources };
+  assert.deepEqual(toWebAnswer(answer, false, [row], now), text);
+  assert.deepEqual(toWebAnswer(answer, true, [empty], now), text);
+  assert.equal(toWebAnswer({ answer: NOT_FOUND, sources: [] }, true, [row], now).type, 'text');
 });

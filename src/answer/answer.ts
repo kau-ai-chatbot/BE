@@ -2,7 +2,8 @@ import { boards } from '../config/boards.js';
 import { env } from '../config/env.js';
 import { db } from '../db/db.js';
 import { retrieve } from '../search/retrieve.js';
-import { askGemini, askGroq, type LlmOutput } from './generate.js';
+import { askGemini, askGroq, type LlmOutput, type LlmRequest } from './generate.js';
+import { toWebAnswer, type WebAnswer } from './web.js';
 import { NOT_FOUND, pickChunks, userPrompt, type PromptNotice } from './prompt.js';
 
 export interface Answer {
@@ -15,8 +16,9 @@ export const UNAVAILABLE = '지금은 답변을 만들지 못했습니다. 잠�
 const TOTAL_TIMEOUT_MS = 8_000;
 const MODEL_TIMEOUT_MS = 4_000;
 
-interface Row {
+export interface Row {
   id: number;
+  seq: string;
   board: string;
   title: string;
   postedAt: string;
@@ -29,12 +31,13 @@ interface Row {
 }
 
 const noticeStmt = db.prepare<[number], Row>(
-  `SELECT n.id, n.board, n.title, n.posted_at AS postedAt, n.url,
+  `SELECT n.id, n.seq, n.board, n.title, n.posted_at AS postedAt, n.url,
      f.apply_start AS applyStart, f.apply_end AS applyEnd, f.method, f.target, f.summary
    FROM notices n LEFT JOIN facts f ON f.notice_id = n.id WHERE n.id = ?`,
 );
 
-export async function answerQuestion(question: string): Promise<Answer> {
+/** 관련 공지를 찾아 모델에 한 번 묻는다. 찾은 공지가 없으면 rows가 비고, 모든 모델이 실패하면 output이 null이다. */
+async function ask(question: string, web: boolean): Promise<{ output: LlmOutput | null; rows: Map<number, Row> }> {
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   const rows = new Map<number, Row>();
   const notices: PromptNotice[] = [];
@@ -44,25 +47,38 @@ export async function answerQuestion(question: string): Promise<Answer> {
     rows.set(row.id, row);
     notices.push({ ...row, board: boards.find((b) => b.id === row.board)?.name ?? row.board, chunks });
   }
-  if (notices.length === 0) return { answer: NOT_FOUND, sources: [] };
+  const output = notices.length > 0 ? await generate({ prompt: userPrompt(question, notices), web }, deadline) : null;
+  return { output, rows };
+}
 
-  const output = await generate(userPrompt(question, notices), deadline);
+export async function answerQuestion(question: string): Promise<Answer> {
+  const { output, rows } = await ask(question, false);
+  if (rows.size === 0) return { answer: NOT_FOUND, sources: [] };
   return output ? toAnswer(output, (id) => rows.get(id)?.url) : { answer: UNAVAILABLE, sources: [] };
 }
 
+/** 웹 화면용 답변. 카드에 들어가는 값은 모델이 고른 공지를 DB에서 찾아 채운다. */
+export async function answerForWeb(question: string): Promise<WebAnswer> {
+  const { output, rows } = await ask(question, true);
+  if (rows.size > 0 && !output) return { type: 'text', message: UNAVAILABLE, tickets: [], sources: [] };
+  const answer = output ? toAnswer(output, (id) => rows.get(id)?.url) : { answer: NOT_FOUND, sources: [] };
+  const used = [...new Set(output?.used_ids ?? [])].flatMap((id) => rows.get(id) ?? []);
+  return toWebAnswer(answer, output?.as_tickets ?? false, used);
+}
+
 // 한도는 모델마다 따로 계산되고, Gemini는 혼잡할 때 거절한다. 셋 중 하나만 되면 답할 수 있다.
-const MODELS: [string, (prompt: string, timeoutMs: number) => Promise<LlmOutput>][] = [
+const MODELS: [string, (request: LlmRequest, timeoutMs: number) => Promise<LlmOutput>][] = [
   ['Groq', askGroq],
   ['Gemini', askGemini],
-  ['Groq 예비', (prompt, timeoutMs) => askGroq(prompt, timeoutMs, env.LAST_RESORT_MODEL)],
+  ['Groq 예비', (request, timeoutMs) => askGroq(request, timeoutMs, env.LAST_RESORT_MODEL)],
 ];
 
-async function generate(prompt: string, deadline: number): Promise<LlmOutput | null> {
-  for (const [name, ask] of MODELS) {
+async function generate(request: LlmRequest, deadline: number): Promise<LlmOutput | null> {
+  for (const [name, call] of MODELS) {
     const left = deadline - Date.now();
     if (left <= 0) break;
     try {
-      return await ask(prompt, Math.min(MODEL_TIMEOUT_MS, left));
+      return await call(request, Math.min(MODEL_TIMEOUT_MS, left));
     } catch (err) {
       console.error(`[답변] ${name} 실패:`, err instanceof Error ? err.message.slice(0, 300) : err);
     }
