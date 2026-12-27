@@ -7,8 +7,6 @@ const CANDIDATES = 100;
 const RRF_K = 60;
 /** 키워드 순위는 제목과 본문 두 번 더해지므로, 의미 순위도 같은 비중이 되게 한다. */
 const SEMANTIC_WEIGHT = 2;
-/** 학교 이름이나 달만 다른 공지가 결과를 독차지하지 않도록 비슷한 제목은 이만큼만 넣는다. */
-const MAX_PER_FAMILY = 2;
 const QUERY_TIMEOUT_MS = 2_000;
 /** 1년 이상 지난 글의 감점 비율. 같은 이름으로 반복되는 공지에서 최신 글을 앞세운다. */
 const AGE_PENALTY = 0.15;
@@ -69,8 +67,9 @@ export function rank(
     if (list.length < chunksPerNotice && list[0]?.order !== doc) list.push({ text, order: doc });
   }
 
-  const familyCounts = new Map<string, number>();
-  return [...noticeScores]
+  const postedAt = (r: RetrievedNotice) => index.noticeById.get(r.noticeId)!.postedAt;
+  const families = new Map<string, RetrievedNotice[]>();
+  const sorted = [...noticeScores]
     .map(([noticeId, score]) => {
       const age = (now.getTime() - Date.parse(index.noticeById.get(noticeId)!.postedAt)) / 86_400_000;
       return {
@@ -80,13 +79,19 @@ export function rank(
         chunks: chunksOf.get(noticeId)!,
       };
     })
-    .sort((a, b) => b.score - a.score)
-    .filter(({ noticeId }) => {
-      const family = titleFamily(index.noticeById.get(noticeId)!.title);
-      const count = (familyCounts.get(family) ?? 0) + 1;
-      familyCounts.set(family, count);
-      return count <= MAX_PER_FAMILY;
+    .sort((a, b) => b.score - a.score);
+  for (const result of sorted) {
+    const family = titleFamily(index.noticeById.get(result.noticeId)!.title);
+    families.set(family, [...(families.get(family) ?? []), result]);
+  }
+  // 매달 반복되는 공지는 점수 차이가 작아 최신 글이 밀리기 쉽다. 가장 관련 있는 글 다음에 최신 글을 넣는다.
+  return [...families.values()]
+    .flatMap(([best, ...rest]) => {
+      const newest = rest.reduce<RetrievedNotice | null>((a, r) => (a && postedAt(a) >= postedAt(r) ? a : r), null);
+      const second = newest && postedAt(newest) > postedAt(best!) ? { ...newest, score: best!.score } : rest[0];
+      return second ? [best!, second] : [best!];
     })
+    .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }
 

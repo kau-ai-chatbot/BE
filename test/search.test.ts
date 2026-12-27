@@ -129,3 +129,16 @@ test('접수 상태를 시작 전, 접수 중, 마감됨으로 나눈다', () =>
   assert.equal(periodStatus(null, '2026-12-25', at), '마감됨');
   assert.equal(periodStatus('2026-12-01', null, at), null);
 });
+
+test('반복되는 공지는 가장 관련 있는 글과 최신 글을 함께 넣는다', () => {
+  const list = [8, 9, 10, 11, 12].map((m) =>
+    withPeriod({ id: m, title: `2026년 ${m}월 스피치 클리닉 모집`, postedAt: `2026-${String(m).padStart(2, '0')}-01` }),
+  );
+  // 오래된 글일수록 본문에 질문의 단어가 많다.
+  const docs = list.map((n) => ({ noticeId: n.id, text: `${n.title} ${'스피치 클리닉 신청 '.repeat(13 - n.id)}` }));
+  const small = new SearchIndex(list, docs, new Float32Array(docs.length * DIMENSIONS));
+  const ids = rank(small, '스피치 클리닉 신청', null, options).map((r) => r.noticeId);
+  assert.equal(ids.length, 2);
+  assert.ok(ids.includes(12), `${ids}`);
+  assert.ok(rank(small, '10월 스피치 클리닉', null, options).some((r) => r.noticeId === 10));
+});
