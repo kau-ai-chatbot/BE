@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { boards } from '../config/boards.js';
 import { env } from '../config/env.js';
 import { db } from '../db/db.js';
@@ -72,24 +73,49 @@ export async function answerForWeb(question: string): Promise<WebAnswer> {
   return toWebAnswer(answer, output?.as_tickets ?? false, usedRows(output, rows));
 }
 
-// 한도는 모델마다 따로 계산되고, Gemini는 혼잡할 때 거절한다. 셋 중 하나만 되면 답할 수 있다.
-const MODELS: [string, (request: LlmRequest, timeoutMs: number) => Promise<LlmOutput>][] = [
-  ['Groq', askGroq],
-  ['Gemini', askGemini],
-  ['Groq 예비', (request, timeoutMs) => askGroq(request, timeoutMs, env.LAST_RESORT_MODEL)],
-];
+type Model = [name: string, call: (request: LlmRequest, timeoutMs: number) => Promise<LlmOutput>];
 
-async function generate(request: LlmRequest, deadline: number): Promise<LlmOutput | null> {
-  for (const [name, call] of MODELS) {
+// 한도는 모델마다 따로 계산되고, Gemini는 혼잡할 때 거절한다. 셋 중 하나만 되면 답할 수 있다.
+const MAIN: Model = ['Groq', askGroq];
+const BACKUP: Model = ['Gemini', askGemini];
+const LAST_RESORT: Model = ['Groq 예비', (request, timeoutMs) => askGroq(request, timeoutMs, env.LAST_RESORT_MODEL)];
+
+/** 다시 부를 때 답을 만들 시간으로 최소한 남겨 둘 시간 */
+const RETRY_RESERVE_MS = 1_500;
+
+/** 한도 오류면 언제 다시 부를 수 있는지(ms) 알려 준다. */
+export function retryDelay(err: unknown): number | null {
+  const { status, headers } = (err ?? {}) as { status?: number; headers?: Headers };
+  const seconds = status === 429 ? Number(headers?.get?.('retry-after') ?? NaN) : NaN;
+  return Number.isFinite(seconds) ? seconds * 1000 : null;
+}
+
+export async function generate(
+  request: LlmRequest, deadline: number, main = MAIN, backup = BACKUP, lastResort = LAST_RESORT,
+): Promise<LlmOutput | null> {
+  let retryAt: number | null = null;
+  const attempt = async ([name, call]: Model): Promise<LlmOutput | null> => {
     const left = deadline - Date.now();
-    if (left <= 0) break;
+    if (left <= 0) return null;
     try {
       return await call(request, Math.min(MODEL_TIMEOUT_MS, left));
     } catch (err) {
       console.error(`[답변] ${name} 실패:`, err instanceof Error ? err.message.slice(0, 300) : err);
+      const delay = retryDelay(err);
+      if (name === main[0]) retryAt = delay === null ? null : Date.now() + delay;
+      return null;
     }
+  };
+
+  const output = (await attempt(main)) ?? (await attempt(backup));
+  if (output) return output;
+  // 작은 예비 모델은 자주 틀리므로, 한도가 곧 풀리면 기다렸다가 주력 모델을 다시 부른다.
+  if (retryAt !== null && Math.max(retryAt, Date.now()) + RETRY_RESERVE_MS <= deadline) {
+    await sleep(Math.max(0, retryAt - Date.now()));
+    const retried = await attempt(main);
+    if (retried) return retried;
   }
-  return null;
+  return attempt(lastResort);
 }
 
 /** 출처는 모델이 고른 id로 DB에서 찾은 URL만 쓴다. 근거를 대지 못한 답은 내보내지 않는다. */
