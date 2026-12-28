@@ -125,7 +125,7 @@ export function toAnswer(output: LlmOutput, urlOf: (id: number) => string | unde
   if (sources.length === 0 || output.answer.startsWith(NOT_FOUND.slice(0, -1))) {
     return { answer: NOT_FOUND, sources: [] };
   }
-  return { answer: plainText(output.answer), sources };
+  return { answer: plainText([output.answer, output.method, output.conditions].filter(Boolean).join(' ')), sources };
 }
 
 /** 모델이 전화번호나 날짜에 쓰는 특수 하이픈과 공백을 복사하고 검색할 수 있는 일반 문자로 바꾼다. */

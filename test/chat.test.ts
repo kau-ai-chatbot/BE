@@ -56,6 +56,13 @@ test('전화번호와 날짜의 특수 하이픈을 일반 문자로 바꾼다',
   assert.equal(answer, '02-300-0022, 2027-02-05 까지');
 });
 
+test('신청 방법과 조건은 답변 뒤에 붙이고, 못 찾은 답에는 붙이지 않는다', () => {
+  const urlOf = () => 'https://www.kau.ac.kr/7';
+  assert.equal(toAnswer({ answer: '접수 중입니다.', method: '메일로 냅니다.', conditions: '선착순 5명입니다.', used_ids: [7] }, urlOf).answer, '접수 중입니다. 메일로 냅니다. 선착순 5명입니다.');
+  assert.equal(toAnswer({ answer: '접수 중입니다.', conditions: '', used_ids: [7] }, urlOf).answer, '접수 중입니다.');
+  assert.equal(toAnswer({ answer: NOT_FOUND, conditions: '조건', used_ids: [7] }, urlOf).answer, NOT_FOUND);
+});
+
 test('프롬프트의 오늘 날짜는 한국 시간이다', () => {
   const now = new Date('2026-12-25T15:30:00Z');
   assert.equal(todayKst(now), '2026년 12월 26일 토요일');

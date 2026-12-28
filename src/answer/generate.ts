@@ -7,11 +7,20 @@ import { SYSTEM_PROMPT, WEB_PROMPT } from './prompt.js';
 
 const outputSchema = z.object({
   answer: z.string().trim().min(1),
+  /** 신청 방법과 조건. 답변 안에 쓰라고만 하면 자주 빠뜨려 칸을 따로 둔다. */
+  method: z.string().trim().default(''),
+  conditions: z.string().trim().default(''),
   used_ids: z.array(z.coerce.number().int()),
   /** 웹 화면용 요청에서만 받는다. */
   as_tickets: z.boolean().optional(),
 });
-export type LlmOutput = z.infer<typeof outputSchema>;
+export interface LlmOutput {
+  answer: string;
+  method?: string;
+  conditions?: string;
+  used_ids: number[];
+  as_tickets?: boolean;
+}
 
 /** Groq는 이 값까지 분당 토큰 한도에 미리 넣어 계산하므로 필요한 만큼만 잡는다. */
 const MAX_OUTPUT = 800;
@@ -20,9 +29,11 @@ const JSON_SCHEMA = {
   type: 'object',
   properties: {
     answer: { type: 'string' },
+    method: { type: 'string' },
+    conditions: { type: 'string' },
     used_ids: { type: 'array', items: { type: 'integer' } },
   },
-  required: ['answer', 'used_ids'],
+  required: ['answer', 'method', 'conditions', 'used_ids'],
   additionalProperties: false,
 };
 
