@@ -2,6 +2,7 @@ import { boards } from '../config/boards.js';
 import { env } from '../config/env.js';
 import { db } from '../db/db.js';
 import { retrieve } from '../search/retrieve.js';
+import { completeAnswer } from './complete.js';
 import { askGemini, askGroq, type LlmOutput, type LlmRequest } from './generate.js';
 import { toWebAnswer, type WebAnswer } from './web.js';
 import { NOT_FOUND, pickChunks, userPrompt, type PromptNotice } from './prompt.js';
@@ -54,16 +55,21 @@ async function ask(question: string, web: boolean): Promise<{ output: LlmOutput 
 export async function answerQuestion(question: string): Promise<Answer> {
   const { output, rows } = await ask(question, false);
   if (rows.size === 0) return { answer: NOT_FOUND, sources: [] };
-  return output ? toAnswer(output, (id) => rows.get(id)?.url) : { answer: UNAVAILABLE, sources: [] };
+  if (!output) return { answer: UNAVAILABLE, sources: [] };
+  const result = toAnswer(output, (id) => rows.get(id)?.url);
+  if (result.sources.length === 0) return result;
+  return { ...result, answer: completeAnswer(result.answer, question, usedRows(output, rows)) };
 }
+
+const usedRows = (output: LlmOutput | null, rows: Map<number, Row>): Row[] =>
+  [...new Set(output?.used_ids ?? [])].flatMap((id) => rows.get(id) ?? []);
 
 /** 웹 화면용 답변. 카드에 들어가는 값은 모델이 고른 공지를 DB에서 찾아 채운다. */
 export async function answerForWeb(question: string): Promise<WebAnswer> {
   const { output, rows } = await ask(question, true);
   if (rows.size > 0 && !output) return { type: 'text', message: UNAVAILABLE, tickets: [], sources: [] };
   const answer = output ? toAnswer(output, (id) => rows.get(id)?.url) : { answer: NOT_FOUND, sources: [] };
-  const used = [...new Set(output?.used_ids ?? [])].flatMap((id) => rows.get(id) ?? []);
-  return toWebAnswer(answer, output?.as_tickets ?? false, used);
+  return toWebAnswer(answer, output?.as_tickets ?? false, usedRows(output, rows));
 }
 
 // 한도는 모델마다 따로 계산되고, Gemini는 혼잡할 때 거절한다. 셋 중 하나만 되면 답할 수 있다.
