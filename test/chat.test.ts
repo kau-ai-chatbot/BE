@@ -51,6 +51,11 @@ test('출처는 DB에서 찾은 URL만 쓰고 없는 id는 버린다', () => {
   assert.deepEqual(toAnswer({ answer: NOT_FOUND, used_ids: [7] }, urlOf), { answer: NOT_FOUND, sources: [] });
 });
 
+test('전화번호와 날짜의 특수 하이픈을 일반 문자로 바꾼다', () => {
+  const { answer } = toAnswer({ answer: '02\u2011300\u20110022, 2027\u201102\u201105\u202f까지', used_ids: [7] }, () => 'https://www.kau.ac.kr/7');
+  assert.equal(answer, '02-300-0022, 2027-02-05 까지');
+});
+
 test('프롬프트의 오늘 날짜는 한국 시간이다', () => {
   const now = new Date('2026-12-25T15:30:00Z');
   assert.equal(todayKst(now), '2026년 12월 26일 토요일');

@@ -32,9 +32,10 @@ export interface Row {
   summary: string | null;
 }
 
+// 시각 없이 시작일만 적힌 공지에 00:00이 저장된 경우가 있어, 시각을 떼고 날짜만 쓴다.
 const noticeStmt = db.prepare<[number], Row>(
   `SELECT n.id, n.seq, n.board, n.title, n.posted_at AS postedAt, n.url,
-     f.apply_start AS applyStart, f.apply_end AS applyEnd, f.method, f.target, f.summary
+     replace(f.apply_start, 'T00:00', '') AS applyStart, f.apply_end AS applyEnd, f.method, f.target, f.summary
    FROM notices n LEFT JOIN facts f ON f.notice_id = n.id WHERE n.id = ?`,
 );
 
@@ -124,5 +125,8 @@ export function toAnswer(output: LlmOutput, urlOf: (id: number) => string | unde
   if (sources.length === 0 || output.answer.startsWith(NOT_FOUND.slice(0, -1))) {
     return { answer: NOT_FOUND, sources: [] };
   }
-  return { answer: output.answer, sources };
+  return { answer: plainText(output.answer), sources };
 }
+
+/** 모델이 전화번호나 날짜에 쓰는 특수 하이픈과 공백을 복사하고 검색할 수 있는 일반 문자로 바꾼다. */
+const plainText = (text: string) => text.replace(/[\u2010-\u2013\u2212]/g, '-').replace(/[\u00a0\u2009\u202f]/g, ' ');
